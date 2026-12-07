@@ -1,0 +1,13 @@
+.git
+.agents
+.claude
+.qwen
+.github
+node_modules
+dist
+coverage
+src/generated
+.env*
+gha-creds-*.json
+infra
+test

@@ -1,5 +1,5 @@
 {
-  "name": "backend",
+  "name": "schoolsoft-api",
   "version": "0.0.1",
   "description": "",
   "author": "",
@@ -7,19 +7,22 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "nest build",
-    "deploy": "nest deploy",
+    "build": "prisma generate && nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start --env-file .env",
-    "start:dev": "nest start --watch --env-file .env",
-    "start:debug": "nest start --debug --watch --env-file .env",
-    "start:prod": "node dist/main",
-    "lint": "oxlint --type-aware src/ test/",
+    "start": "nest start --env-file .env.local",
+    "start:dev": "nest start --watch --env-file .env.local",
+    "start:debug": "nest start --debug --watch --env-file .env.local",
+    "start:prod": "node --enable-source-maps --import ./dist/instrument.js dist/main.js",
+    "lint": "oxlint --type-aware --ignore-pattern src/generated/** src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -58,5 +61,9 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^4.1.2"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": "24.x"
   }
 }

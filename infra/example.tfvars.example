@@ -1,0 +1,4 @@
+project_id                   = "your-gcp-project-id"
+region                       = "southamerica-east1"
+github_owner_id              = "12345678"
+github_backend_repository_id = "87654321"

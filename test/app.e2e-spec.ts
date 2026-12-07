@@ -1,29 +1,221 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
+import { createApp } from '../src/bootstrap.js';
+import { readConfig } from '../src/config.js';
+import { DatabaseService } from '../src/infrastructure/database.service.js';
+import type { Email } from '../src/notifications/email.service.js';
 
-describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+const id = randomUUID().slice(0, 12);
+const ownerEmail = `owner-${id}@example.com`;
+const memberEmail = `member-${id}@example.com`;
+const north = `north-${id}`;
+const south = `south-${id}`;
+const origin = 'http://localhost:3000';
+const gateway = 'e2e-gateway-value-do-not-use-in-production';
+const password = 'test-password-strong-enough';
+const sent: Email[] = [];
+const config = readConfig({
+  ...process.env,
+  APP_ENV: 'test',
+  WEB_ORIGIN: origin,
+  API_GATEWAY_KEY: gateway,
+  ALLOW_SIGNUP: 'true',
+  BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-32-characters',
+  EMAIL_MODE: 'resend',
+  EMAIL_FROM: 'SchoolSoft <notifications@example.com>',
+  RESEND_API_KEY: 'unused-test-key',
+});
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+describe('SchoolSoft API', () => {
+  let app: INestApplication;
+  let db: DatabaseService;
 
-    app = moduleFixture.createNestApplication();
+  beforeAll(async () => {
+    app = await createApp(config, {
+      async send(email) {
+        sent.push(email);
+        return 'sent';
+      },
+    });
     await app.init();
+    db = app.get(DatabaseService);
+    await request(app.getHttpServer())
+      .get('/health/ready')
+      .retry(3)
+      .expect(200);
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  afterAll(async () => {
+    if (db) {
+      await db.organization.deleteMany({
+        where: { slug: { in: [north, south] } },
+      });
+      await db.user.deleteMany({
+        where: { email: { in: [ownerEmail, memberEmail] } },
+      });
+    }
+    await app?.close();
   });
 
-  afterEach(async () => {
-    await app.close();
+  function headers(test: request.Test, ip: string, cookie?: string) {
+    test
+      .set('x-schoolsoft-gateway', gateway)
+      .set('x-schoolsoft-client-ip', ip)
+      .set('origin', origin);
+    if (cookie) test.set('cookie', cookie);
+    return test;
+  }
+
+  async function register(email: string, ip: string) {
+    const http = request(app.getHttpServer());
+    const signUp = await headers(http.post('/api/auth/sign-up/email'), ip)
+      .send({ name: 'SchoolSoft tester', email, password, callbackURL: '/' })
+      .expect(200);
+    expect(signUp.headers['set-cookie']).toBeUndefined();
+    await headers(http.post('/api/auth/sign-in/email'), ip)
+      .send({ email, password })
+      .expect(403);
+    const verification = sent.find((message) => message.to === email);
+    expect(verification?.subject).toBe('Verify your SchoolSoft email');
+
+    const url = new URL(verification!.text.trim().split('\n').at(-1)!);
+    expect(url.origin).toBe(origin);
+    await headers(http.get(url.pathname + url.search), ip).expect(302);
+
+    const response = await headers(http.post('/api/auth/sign-in/email'), ip)
+      .send({ email, password })
+      .expect(200);
+    const setCookie = response.headers['set-cookie'] as unknown as string[];
+    expect(setCookie[0]).toContain('HttpOnly');
+    return setCookie.map((value) => value.split(';')[0]).join('; ');
+  }
+
+  it('allows readiness and keeps the API behind the gateway and user session', async () => {
+    const http = request(app.getHttpServer());
+    await http.get('/health/live').expect(200, { status: 'ok' });
+    await http
+      .get('/v1/workspace')
+      .expect('Cache-Control', 'private, no-store')
+      .expect(401);
+    await headers(http.get('/v1/workspace'), '192.0.2.1').expect(200, {
+      viewer: null,
+      allowSignup: true,
+      requireVerification: true,
+    });
+    await headers(http.get('/v1/organizations'), '192.0.2.1').expect(401);
+  });
+
+  it('verifies accounts, provisions an owner, scopes tenant reads, and protects notifications', async () => {
+    const http = request(app.getHttpServer());
+    const ownerIp = '192.0.2.10';
+    const memberIp = '192.0.2.11';
+    const owner = await register(ownerEmail, ownerIp);
+    const member = await register(memberEmail, memberIp);
+    const northOrg = await headers(
+      http.post('/v1/organizations'),
+      ownerIp,
+      owner,
+    )
+      .send({ name: 'North school', slug: north })
+      .expect(201);
+    await headers(http.post('/v1/organizations'), ownerIp, owner)
+      .send({ name: 'Duplicate', slug: north })
+      .expect(409);
+    await headers(http.post('/v1/organizations'), ownerIp, owner)
+      .send({ name: 'Invalid', slug: 'Invalid Slug' })
+      .expect(400);
+    await headers(http.post('/v1/organizations'), ownerIp, owner)
+      .send({ name: 'South school', slug: south })
+      .expect(201);
+
+    await headers(
+      http.get(`/v1/organizations/${north}/overview`),
+      memberIp,
+      member,
+    ).expect(404);
+    const user = await db.user.findUniqueOrThrow({
+      where: { email: memberEmail },
+    });
+    await db.member.create({
+      data: {
+        id: randomUUID(),
+        organizationId: northOrg.body.id,
+        createdAt: new Date(),
+        userId: user.id,
+        role: 'member',
+      },
+    });
+
+    const memberOverview = await headers(
+      http.get(`/v1/organizations/${north}/overview`),
+      memberIp,
+      member,
+    ).expect(200);
+    expect(memberOverview.body).toMatchObject({
+      role: 'member',
+      memberCount: 2,
+      canSendNotification: false,
+    });
+    const ownerOverview = await headers(
+      http.get(`/v1/organizations/${north}/overview`),
+      ownerIp,
+      owner,
+    ).expect(200);
+    expect(ownerOverview.body).toMatchObject({
+      role: 'owner',
+      memberCount: 2,
+      canSendNotification: true,
+    });
+
+    const workspace = await headers(
+      http.get('/v1/workspace'),
+      memberIp,
+      member,
+    ).expect(200);
+    expect(
+      workspace.body.organizations.map(({ slug }: { slug: string }) => slug),
+    ).toEqual([north]);
+    await headers(
+      http.get(`/v1/organizations/${south}/overview`),
+      memberIp,
+      member,
+    ).expect(404);
+    await headers(
+      http.post(`/v1/organizations/${south}/notifications/test`),
+      memberIp,
+      member,
+    ).expect(404);
+    await headers(
+      http.post(`/v1/organizations/${north}/notifications/test`),
+      memberIp,
+      member,
+    ).expect(403);
+
+    const attempts = await Promise.all([
+      headers(
+        http.post(`/v1/organizations/${north}/notifications/test`),
+        ownerIp,
+        owner,
+      ),
+      headers(
+        http.post(`/v1/organizations/${south}/notifications/test`),
+        ownerIp,
+        owner,
+      ),
+    ]);
+    expect(attempts.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+      200, 429,
+    ]);
+    expect(
+      sent.filter((email) => email.subject === 'SchoolSoft test notification'),
+    ).toEqual([expect.objectContaining({ to: ownerEmail })]);
+
+    await headers(http.post('/api/auth/sign-out'), ownerIp, owner).expect(200);
+    await headers(
+      http.get(`/v1/organizations/${north}/overview`),
+      ownerIp,
+      owner,
+    ).expect(401);
   });
 });
