@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 4
+    groups:
+      nest:
+        patterns:
+          - "@nestjs/*"
+        update-types: [minor, patch]
+      prisma:
+        patterns:
+          - prisma
+          - "@prisma/*"
+        update-types: [minor, patch]
+      other-node-dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /infra
+    schedule:
+      interval: weekly
