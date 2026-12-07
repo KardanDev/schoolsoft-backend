@@ -38,7 +38,7 @@ gcloud run deploy schoolsoft-api --quiet \
   --max-instances 5 --concurrency 40 --timeout 30s --cpu 1 --memory 512Mi \
   --startup-probe 'httpGet.path=/health/ready,httpGet.port=4000,periodSeconds=5,timeoutSeconds=3,failureThreshold=20' \
   --liveness-probe 'httpGet.path=/health/live,httpGet.port=4000,periodSeconds=10,timeoutSeconds=3,failureThreshold=3' \
-  --set-env-vars "^@^APP_ENV=production@WEB_ORIGIN=$WEB_ORIGIN@EMAIL_MODE=resend@EMAIL_FROM=$EMAIL_FROM@ALLOW_SIGNUP=${ALLOW_SIGNUP:-false}" \
+  --set-env-vars "^|^APP_ENV=production|WEB_ORIGIN=$WEB_ORIGIN|EMAIL_MODE=resend|EMAIL_FROM=$EMAIL_FROM|ALLOW_SIGNUP=${ALLOW_SIGNUP:-false}" \
   --set-secrets "$runtime_secrets"
 
 url=$(gcloud run services describe schoolsoft-api --project "$GCP_PROJECT" --region "$GCP_REGION" --format='value(status.url)')
