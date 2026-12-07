@@ -21,11 +21,11 @@ jobs:
       DATABASE_URL: postgresql://schoolsoft:schoolsoft@127.0.0.1:54329/schoolsoft
       REDIS_URL: redis://127.0.0.1:56379
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: pnpm
@@ -54,7 +54,7 @@ jobs:
       run:
         working-directory: infra
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: hashicorp/setup-terraform@v4
@@ -92,7 +92,7 @@ jobs:
       ALLOW_SIGNUP: ${{ vars.ALLOW_SIGNUP || 'false' }}
       USE_SENTRY: ${{ vars.USE_SENTRY || 'false' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: google-github-actions/auth@v3
         with:
           project_id: ${{ env.GCP_PROJECT }}
