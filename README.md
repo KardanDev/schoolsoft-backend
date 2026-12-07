@@ -2,6 +2,8 @@
 
 NestJS and TypeScript API for the SchoolSoft foundation. Better Auth handles credentials, verification and sessions. Its organization plugin and the API share the same PostgreSQL organization and membership records. The API creates an organization and its owner in one Prisma write. Redis stores session and rate-limit state and enforces the test email cooldown across instances.
 
+Use the [contribution guide](CONTRIBUTING.md) for local checks, commits and pull requests. The [release runbook](docs/RELEASES.md) covers production and recovery.
+
 ## Run locally
 
 Use Node.js 24, pnpm 12.23.0, and Docker with Compose. From this directory:
@@ -47,4 +49,4 @@ For API exception reporting, set `SENTRY_DSN` and run the compiled process with 
 
 ## Deploy
 
-The [Google Cloud deployment guide](infra/README.md) covers first-time setup and the [GitHub Actions workflow](.github/workflows/ci-cd.yml). CI checks pull requests. Once enabled on `main`, a release builds the API and migration images, runs migrations as a Cloud Run job, deploys the API, and verifies readiness and gateway enforcement.
+The [Google Cloud deployment guide](infra/README.md) covers first-time setup and the [GitHub Actions workflow](.github/workflows/ci-cd.yml). CI checks pull requests. Once enabled on `main`, a release builds the API and migration images, applies migrations in a Cloud Run job, and verifies a candidate revision before moving production traffic.

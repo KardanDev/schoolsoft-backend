@@ -1,12 +1,17 @@
 name: API CI and Cloud Run
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: api-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -17,18 +22,19 @@ jobs:
       REDIS_URL: redis://127.0.0.1:56379
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
+      - run: pnpm run check
       - run: docker compose up -d --wait
       - run: pnpm db:migrate:deploy
+      - name: Verify the schema matches the committed migrations
+        run: pnpm db:check
       - run: pnpm test:e2e
       - name: Check container targets
         run: |
@@ -41,11 +47,29 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -lockfile=readonly -input=false -no-color
+      - run: terraform validate -no-color
+
   deploy:
-    needs: verify
+    needs: [verify, infrastructure]
     if: github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     environment: production
     concurrency:
       group: schoolsoft-api-production

@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "build": "prisma generate && nest build",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format": "prettier --write src test prisma.config.ts",
     "start": "nest start --env-file .env.local",
     "start:dev": "nest start --watch --env-file .env.local",
     "start:debug": "nest start --debug --watch --env-file .env.local",
@@ -22,7 +22,10 @@
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check src test prisma.config.ts",
+    "db:check": "prisma validate && prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
+    "check": "pnpm build && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
