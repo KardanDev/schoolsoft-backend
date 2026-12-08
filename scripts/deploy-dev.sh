@@ -4,9 +4,9 @@ set -euo pipefail
 : "${DEV_GCP_PROJECT:?}" "${DEV_GCP_REGION:?}" "${DEV_CLOUD_SQL_CONNECTION:?}" "${DEV_WEB_ORIGIN:?}"
 : "${GITHUB_SHA:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "${GITHUB_STEP_SUMMARY:?}"
 
-bootstrap_access=()
+traffic_flags=(--no-traffic)
 if [[ $# == 1 && "$1" == --bootstrap ]]; then
-  bootstrap_access=(--allow-unauthenticated --ingress all)
+  traffic_flags=(--allow-unauthenticated --ingress all)
 elif [[ $# != 0 || "${GITHUB_REF:-}" != refs/heads/dev ]]; then
   printf 'Dev deployment requires the dev branch or an explicit bootstrap.\n' >&2
   exit 1
@@ -65,8 +65,8 @@ gcloud run jobs deploy "$job" "${cloud_args[@]}" --image "$migrations" \
   --set-secrets MIGRATION_DATABASE_URL=schoolsoft-dev-migration-database-url:latest \
   --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 600s --execute-now --wait
 
-gcloud run deploy "$service" "${cloud_args[@]}" "${bootstrap_access[@]}" \
-  --no-traffic --tag candidate --service-account "schoolsoft-dev-runtime@$project.iam.gserviceaccount.com" \
+gcloud run deploy "$service" "${cloud_args[@]}" "${traffic_flags[@]}" \
+  --tag candidate --service-account "schoolsoft-dev-runtime@$project.iam.gserviceaccount.com" \
   --set-cloudsql-instances "$DEV_CLOUD_SQL_CONNECTION" \
   --min 0 --max 1 --concurrency 20 --timeout 30s \
   --container api --image "$runtime" --port 4000 --cpu 1 --memory 512Mi --depends-on redis \
