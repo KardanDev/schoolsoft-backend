@@ -18,6 +18,8 @@ pnpm start:dev
 
 Create `.env.local` from [.env.example](.env.example) before running the migration. Set `BETTER_AUTH_SECRET` to at least 32 random characters. If you configure `API_GATEWAY_KEY`, use the same value in the web app. The defaults use port 4000 for the API, 54329 for PostgreSQL and 56379 for Redis.
 
+If startup reports `Invalid configuration`, fix the listed variables in `.env.local` or in the environment that starts the API. A PostgreSQL connection needs a host or Unix socket. A Redis connection needs a host and may specify an optional database number.
+
 Open the web app at `http://localhost:3000`. Create an account and organization, open its overview, then send a test notification. Local preview mode exercises the same permission and cooldown checks and reports the result in the dashboard. Changing `EMAIL_MODE` to `resend` with a verified sender enables verification and delivery to real addresses.
 
 ## API routes
