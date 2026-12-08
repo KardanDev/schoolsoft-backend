@@ -5,13 +5,12 @@ Use Node.js 24, the pnpm version in [package.json](package.json), and Docker wit
 ## Start work
 
 1. Open or select the Linear issue for the work and record its acceptance criteria. For changes spanning both repositories, use the same issue and link both pull requests.
-2. Sync `main` and create a short-lived branch, for example `ss-123/validate-organization-slugs`. Keep independent changes in independent branches.
+2. Sync the active release branch and create an issue branch such as `sch-123/validate-organization-slugs`. Keep independent changes in independent branches.
 3. Copy [.env.example](.env.example) to `.env.local` if you need a local configuration. Generate a local Better Auth secret with `node -p "require('node:crypto').randomBytes(48).toString('base64url')"`. Use the same `WEB_ORIGIN` and optional gateway key in both apps. The example uses email preview for local work.
 
 ~~~sh
-git switch main
-git pull --ff-only
-git switch -c ss-123/validate-organization-slugs
+git fetch origin
+git switch -c sch-123/validate-organization-slugs origin/release/phase-1a
 pnpm install --frozen-lockfile
 docker compose up -d --wait
 pnpm db:migrate:deploy
@@ -47,11 +46,23 @@ terraform validate
 
 Use a fresh checkout for credential-free infrastructure validation if the current `infra/` checkout is initialized against the production state bucket.
 
+## Preview a task
+
+Merge the issue branch into `dev` locally and push the resulting integration commit. That push deploys the preview after CI. Open the review PR from the original issue branch to `release/phase-1a`. Keep independent preview work out of the release by promoting individual task PRs.
+
+~~~sh
+git fetch origin
+git switch dev
+git pull --ff-only origin dev
+git merge --no-ff sch-123/your-task
+git push origin dev
+~~~
+
 ## Commit and open a pull request
 
 - Review `git diff` and stage the files that belong to the change. Commit an independently understandable change with an imperative title, for example `Reject invalid SchoolSoft organization slugs`. Include the issue identifier in the branch or PR and add a commit body when the reasoning matters.
-- Open the PR against `main`. Use the [PR template](.github/pull_request_template.md) to record verification, compatibility, migration and rollout impact. Keep credentials, .env files, Terraform state and real school data out of commits and test artifacts.
-- Wait for the `verify` and `infrastructure` checks and address review feedback. Use squash merge for a single issue-sized change. The merge commit on `main` identifies the release.
+- Open the task PR against `release/phase-1a` with `Refs SCH-123` in the body. Use the [PR template](.github/pull_request_template.md) to record verification, compatibility, migration and rollout impact. Keep credentials, .env files, Terraform state and real school data out of commits and test artifacts.
+- Wait for `verify` and `infrastructure` and address feedback. Leave the PR for the owner to merge. The owner promotes the release branch to `main`.
 - Dependabot opens dependency update PRs for Node packages, workflows, the Docker base image and Terraform. Review the release notes and lockfile changes, then use the same checks and release flow.
 
 For a consumer change, keep the old and new API contracts usable during rollout. Ship the compatible API first, then the web app. Remove a retired contract in a later release after clients have moved.
