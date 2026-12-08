@@ -46,4 +46,4 @@ When a task depends on how the app behaves in production - an error users hit, a
 
 ## SchoolSoft development
 
-Use [`schoolsoft-api-lifecycle`](.agents/skills/schoolsoft-api-lifecycle/SKILL.md) for repo-specific development, commits, PRs, and releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for commands and checks.
+Use [`schoolsoft-api-lifecycle`](.agents/skills/schoolsoft-api-lifecycle/SKILL.md) for repo-specific development, commits, PRs, and releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for commands and checks. Merge task branches into `dev` for preview, open task PRs to `release/phase-1a`, and leave release and production merges to the owner.
