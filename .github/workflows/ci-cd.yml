@@ -1,9 +1,9 @@
 name: API CI and Cloud Run
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -64,10 +64,12 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -lockfile=readonly -input=false -no-color
       - run: terraform validate -no-color
+      - run: terraform -chdir=dev init -backend=false -lockfile=readonly -input=false -no-color
+      - run: terraform -chdir=dev validate -no-color
 
   deploy:
     needs: [verify, infrastructure]
-    if: github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -100,3 +102,30 @@ jobs:
           service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
       - run: bash scripts/deploy-cloud-run.sh
+
+  deploy-dev:
+    needs: [verify, infrastructure]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.ENABLE_DEV_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: dev
+    concurrency:
+      group: schoolsoft-api-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEV_GCP_PROJECT: ${{ vars.DEV_GCP_PROJECT }}
+      DEV_GCP_REGION: ${{ vars.DEV_GCP_REGION }}
+      DEV_CLOUD_SQL_CONNECTION: ${{ vars.DEV_CLOUD_SQL_CONNECTION }}
+      DEV_WEB_ORIGIN: ${{ vars.DEV_WEB_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ env.DEV_GCP_PROJECT }}
+          workload_identity_provider: ${{ vars.DEV_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEV_GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: bash scripts/deploy-dev.sh

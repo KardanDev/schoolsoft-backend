@@ -2,9 +2,13 @@
 
 The API runs as `schoolsoft-api` in `schoolsoft-517011` and `southamerica-east1`. The production web app uses Cloud Run through its server-side gateway. [API health](https://schoolsoft-api-708130761915.southamerica-east1.run.app/health/ready) · [SchoolSoft web](https://schoolsoft-three.vercel.app)
 
+## Preview in dev
+
+Merge the task branch into `dev` and push that branch. The workflow runs the same required checks, applies migrations to `schoolsoft_dev`, verifies the dev candidate and publishes the serving Cloud Run revision in its summary. Dev Redis is a sidecar and clears when the instance is replaced. Use synthetic accounts and email preview. [Dev infrastructure](../infra/dev/README.md)
+
 ## Release a change
 
-A push to `main` runs `verify` and `infrastructure`. A manual run on `main` uses the same gates. The production job uses GitHub OIDC to authenticate to Google Cloud and runs only when `ENABLE_PRODUCTION_DEPLOY=true`. [API workflow](../.github/workflows/ci-cd.yml)
+The owner merges the release branch into `main`, which runs `verify` and `infrastructure` before production deployment. The production job uses GitHub OIDC to authenticate to Google Cloud and runs only when `ENABLE_PRODUCTION_DEPLOY=true`. [API workflow](../.github/workflows/ci-cd.yml)
 
 The script builds the API and migration images with the commit and run identifiers in their tags. It runs `schoolsoft-migrate` under its own identity and waits for success. Cloud Run starts the tagged candidate at zero default traffic. The pipeline checks its readiness and verifies that a request without a gateway key gets HTTP 401. It then assigns production traffic to that revision and repeats the checks. The run summary records the candidate revision and earlier traffic allocation. [Deployment script](../scripts/deploy-cloud-run.sh)
 

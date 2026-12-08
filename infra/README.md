@@ -1,6 +1,6 @@
 # Deploy SchoolSoft to Google Cloud
 
-Terraform manages the persistent infrastructure in a billing-enabled Google Cloud project. GitHub Actions deploys the API service and executes the migration job. Use one environment for the initial SchoolSoft server and scope its GitHub variables and credentials to that environment.
+Terraform manages the persistent infrastructure in a billing-enabled Google Cloud project. GitHub Actions deploys the API service and executes the migration job. Production and dev have separate deployments and credentials. Use [the dev runbook](dev/README.md) for preview infrastructure.
 
 ## Provision the infrastructure
 
