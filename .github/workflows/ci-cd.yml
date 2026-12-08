@@ -1,7 +1,8 @@
 name: API CI and Cloud Run
 on:
   pull_request:
-    branches: [main, 'release/**']
+    branches: [main, 'release/**', 'sch-*/**']
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main, dev]
   workflow_dispatch:
