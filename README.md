@@ -6,13 +6,13 @@ Use the [contribution guide](CONTRIBUTING.md) for local checks, commits and pull
 
 ## Run locally
 
-Use Node.js 24, pnpm 12.23.0, and Docker with Compose. From this directory:
+For both apps, use `pnpm dev:workspace` from the [web checkout](https://github.com/KardanDev/schoolsoft-frontend-core). For the API on its own, use Node.js 24, pnpm 12.23.0, and Docker with Compose. From this directory:
 
 ~~~sh
 pnpm install --frozen-lockfile
 docker compose up -d --wait
 pnpm db:migrate:deploy
-pnpm build
+pnpm db:generate
 pnpm start:dev
 ~~~
 
