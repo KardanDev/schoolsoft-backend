@@ -60,6 +60,7 @@ git push origin dev
 
 ## Commit and open a pull request
 
+- Enable the repository’s staged whitespace check once per clone with `git config core.hooksPath .githooks`.
 - Review `git diff` and stage the files that belong to the change. Commit an independently understandable change with an imperative title, for example `Reject invalid SchoolSoft organization slugs`. Include the issue identifier in the branch or PR and add a commit body when the reasoning matters.
 - Open the task PR against `release/phase-1a` with `Refs SCH-123` in the body. Use the [PR template](.github/pull_request_template.md) to record verification, compatibility, migration and rollout impact. Keep credentials, .env files, Terraform state and real school data out of commits and test artifacts.
 - Wait for `verify` and `infrastructure` and address feedback. Leave the PR for the owner to merge. The owner promotes the release branch to `main`.
