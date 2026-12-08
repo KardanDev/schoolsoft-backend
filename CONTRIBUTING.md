@@ -46,9 +46,13 @@ terraform validate
 
 Use a fresh checkout for credential-free infrastructure validation if the current `infra/` checkout is initialized against the production state bucket.
 
+Both `main` and `release/phase-1a` require `verify` and `infrastructure` before merging API changes. Each pull request in a stack runs the same checks, including after a change to its base branch. For web changes, the protected branches require `verify` and `browser`.
+
 ## Preview a task
 
 Merge the issue branch into `dev` locally and push the resulting integration commit. That push deploys the preview after CI. Open the review PR from the original issue branch to `release/phase-1a`. Keep independent preview work out of the release by promoting individual task PRs.
+
+For related API changes, use a GitHub PR stack rooted in `release/phase-1a`. Base each child on the preceding issue branch and verify each ready layer on `dev` in order.
 
 ~~~sh
 git fetch origin
