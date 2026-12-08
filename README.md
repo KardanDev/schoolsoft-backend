@@ -22,6 +22,8 @@ Open the web app at `http://localhost:3000`. Create an account and organization,
 
 ## API routes
 
+Development serves [Scalar](http://localhost:4000/docs) and the [OpenAPI document](http://localhost:4000/openapi.json). See [API documentation maintenance](docs/API.md) when changing a route.
+
 | Method and path | Access |
 | --- | --- |
 | `GET /health/live` and `GET /health/ready` | Health checks. Readiness checks PostgreSQL and Redis. |

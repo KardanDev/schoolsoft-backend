@@ -6,6 +6,8 @@ import type { DatabaseService } from '../infrastructure/database.service.js';
 import type { RedisService } from '../infrastructure/redis.service.js';
 import type { EmailTransport } from '../notifications/email.service.js';
 
+export const authCookiePrefix = 'schoolsoft';
+
 export function createAuth(
   config: AppConfig,
   database: DatabaseService,
@@ -42,7 +44,7 @@ export function createAuth(
       },
     },
     advanced: {
-      cookiePrefix: 'schoolsoft',
+      cookiePrefix: authCookiePrefix,
       useSecureCookies: config.WEB_ORIGIN.startsWith('https://'),
       ipAddress: { ipAddressHeaders: ['x-schoolsoft-client-ip'] },
     },
