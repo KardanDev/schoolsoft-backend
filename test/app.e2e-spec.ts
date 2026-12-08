@@ -106,6 +106,48 @@ describe('SchoolSoft API', () => {
     await headers(http.get('/v1/organizations'), '192.0.2.1').expect(401);
   });
 
+  it('serves the reference in development without making application routes public', async () => {
+    const dev = await createApp({ ...config, APP_ENV: 'development' });
+    try {
+      await dev.init();
+      const http = request(dev.getHttpServer());
+      await http
+        .get('/docs')
+        .expect('Content-Type', /html/)
+        .expect(200, /openapi\.json/);
+      const document = await http.get('/openapi.json').expect(200);
+      expect(document.body).toMatchObject({
+        info: { title: 'SchoolSoft API' },
+        paths: { '/v1/workspace': { get: { summary: expect.any(String) } } },
+      });
+      await http.post('/docs').expect(401);
+      await http.get('/docs/other').expect(401);
+      await http.get('/v1/workspace').expect(401);
+    } finally {
+      await dev.close();
+    }
+  });
+
+  it('does not mount reference routes in production', async () => {
+    const production = await createApp({
+      ...config,
+      APP_ENV: 'production',
+      WEB_ORIGIN: 'https://schoolsoft.example',
+    });
+    try {
+      await production.init();
+      const http = request(production.getHttpServer());
+      await http.get('/docs').expect(401);
+      await http.get('/docs').set('x-schoolsoft-gateway', gateway).expect(404);
+      await http
+        .get('/openapi.json')
+        .set('x-schoolsoft-gateway', gateway)
+        .expect(404);
+    } finally {
+      await production.close();
+    }
+  });
+
   it('verifies accounts, provisions an owner, scopes tenant reads, and protects notifications', async () => {
     const http = request(app.getHttpServer());
     const ownerIp = '192.0.2.10';
