@@ -1,0 +1,67 @@
+import type { SchemaObject } from '@nestjs/swagger';
+
+export const healthSchema: SchemaObject = {
+  type: 'object',
+  properties: { status: { type: 'string', enum: ['ok'] } },
+  required: ['status'],
+};
+
+export const organizationSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    slug: { type: 'string' },
+  },
+  required: ['id', 'name', 'slug'],
+};
+
+export const organizationsSchema: SchemaObject = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { ...organizationSchema.properties, role: { type: 'string' } },
+    required: ['id', 'name', 'slug', 'role'],
+  },
+};
+
+export const overviewSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    organization: organizationSchema,
+    role: { type: 'string' },
+    memberCount: { type: 'integer', minimum: 0 },
+    canSendNotification: { type: 'boolean' },
+  },
+  required: ['organization', 'role', 'memberCount', 'canSendNotification'],
+};
+
+export const workspaceSchema: SchemaObject = {
+  oneOf: [
+    {
+      type: 'object',
+      properties: {
+        viewer: { type: 'object', nullable: true, enum: [null] },
+        allowSignup: { type: 'boolean' },
+        requireVerification: { type: 'boolean' },
+      },
+      required: ['viewer', 'allowSignup', 'requireVerification'],
+    },
+    {
+      type: 'object',
+      properties: {
+        viewer: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            email: { type: 'string', format: 'email' },
+          },
+          required: ['id', 'name', 'email'],
+        },
+        organizations: organizationsSchema,
+      },
+      required: ['viewer', 'organizations'],
+    },
+  ],
+};
