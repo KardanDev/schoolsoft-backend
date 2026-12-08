@@ -38,4 +38,40 @@ describe('configuration', () => {
       readConfig({ ...env, DATABASE_URL: 'https://localhost' }),
     ).toThrow('DATABASE_URL');
   });
+
+  it('reports the names of missing settings together', () => {
+    expect(() => readConfig({})).toThrow(
+      /Invalid configuration: .*DATABASE_URL.*REDIS_URL.*BETTER_AUTH_SECRET.*WEB_ORIGIN/,
+    );
+  });
+
+  it.each(['DATABASE_URL', 'REDIS_URL', 'WEB_ORIGIN'] as const)(
+    'reports malformed %s without exposing its value',
+    (key) => {
+      const malformedValue = 'malformed-private-config-value';
+      const readBadConfig = () => readConfig({ ...env, [key]: malformedValue });
+      expect(readBadConfig).toThrow(
+        new RegExp(`Invalid configuration: ${key}:`),
+      );
+      expect(readBadConfig).not.toThrow(malformedValue);
+    },
+  );
+
+  it.each([
+    ['DATABASE_URL', 'postgresql:missing-host'],
+    ['REDIS_URL', 'redis:missing-host'],
+    ['REDIS_URL', 'rediss://localhost/not-a-database'],
+    ['BETTER_AUTH_SECRET', 'replace-with-at-least-32-random-characters'],
+  ])('rejects unusable %s values', (key, value) => {
+    expect(() => readConfig({ ...env, [key]: value })).toThrow(key);
+  });
+
+  it('accepts a Cloud SQL Unix socket and a Redis TLS connection', () => {
+    const values = {
+      DATABASE_URL:
+        'postgresql://schoolsoft:schoolsoft@localhost:5432/schoolsoft?host=%2Fcloudsql%2Fproject%3Aregion%3Ainstance',
+      REDIS_URL: 'rediss://localhost:6379/1',
+    };
+    expect(readConfig({ ...env, ...values })).toMatchObject(values);
+  });
 });
