@@ -1,27 +1,39 @@
 import { z } from 'zod';
 
-const connectionUrl = (protocols: string[]) =>
-  z
-    .url()
-    .refine(
-      (value) => protocols.includes(new URL(value).protocol),
-      'Unexpected connection protocol',
-    );
-
 const schema = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     APP_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
-    DATABASE_URL: connectionUrl(['postgresql:', 'postgres:']),
+    DATABASE_URL: z
+      .url({ protocol: /^(postgres|postgresql)$/ })
+      .refine((value) => {
+        const url = URL.parse(value);
+        return Boolean(
+          url?.hostname || url?.searchParams.get('host')?.startsWith('/'),
+        );
+      }, 'Use a PostgreSQL URL with a host or Unix socket'),
     DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(50).default(5),
-    REDIS_URL: connectionUrl(['redis:', 'rediss:']),
-    BETTER_AUTH_SECRET: z.string().min(32),
-    WEB_ORIGIN: z.url().refine((value) => {
-      const url = new URL(value);
-      return ['https:', 'http:'].includes(url.protocol) && url.origin === value;
-    }, 'Use an HTTP(S) origin without a trailing slash or path'),
+    REDIS_URL: z
+      .url({ protocol: /^rediss?$/, hostname: /.+/ })
+      .refine(
+        (value) => /^(\/\d*)?$/.test(URL.parse(value)?.pathname ?? ''),
+        'Use a nonnegative Redis database number after the host',
+      ),
+    BETTER_AUTH_SECRET: z
+      .string()
+      .min(32)
+      .refine(
+        (value) => value !== 'replace-with-at-least-32-random-characters',
+        'Generate a random secret for this environment',
+      ),
+    WEB_ORIGIN: z
+      .url({ protocol: /^https?$/ })
+      .refine(
+        (value) => URL.parse(value)?.origin === value,
+        'Use an HTTP(S) origin without a trailing slash or path',
+      ),
     API_GATEWAY_KEY: z.string().min(32).optional(),
     ALLOW_SIGNUP: z
       .enum(['true', 'false'])
