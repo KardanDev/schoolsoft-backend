@@ -9,8 +9,18 @@ const env = {
 };
 
 describe('configuration', () => {
-  it('defaults to closed signup', () => {
-    expect(readConfig(env).ALLOW_SIGNUP).toBe(false);
+  it('keeps Backoffice unconfigured by default and requires a separate origin and secret', () => {
+    expect(readConfig(env).BACKOFFICE_ORIGIN).toBeUndefined();
+    expect(() =>
+      readConfig({ ...env, BACKOFFICE_ORIGIN: 'http://localhost:3001' }),
+    ).toThrow('BACKOFFICE_ORIGIN');
+    expect(() =>
+      readConfig({
+        ...env,
+        BACKOFFICE_ORIGIN: 'http://admin.localhost:3001',
+        BACKOFFICE_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+      }),
+    ).toThrow('BACKOFFICE_AUTH_SECRET');
   });
 
   it('requires HTTPS and credentials for production', () => {

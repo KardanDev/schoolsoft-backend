@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { seedCredential } from '../src/dev/seed-credentials.js';
 import type { INestApplication } from '@nestjs/common';
+import { symmetricEncrypt } from 'better-auth/crypto';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap.js';
+import {
+  OPERATOR_AUTH,
+  type OperatorAuth,
+} from '../src/backoffice/operator-auth.js';
 import { readConfig } from '../src/config.js';
 import { DatabaseService } from '../src/infrastructure/database.service.js';
 import type { Email } from '../src/notifications/email.service.js';
@@ -9,9 +15,12 @@ import type { Email } from '../src/notifications/email.service.js';
 const id = randomUUID().slice(0, 12);
 const ownerEmail = `owner-${id}@example.com`;
 const memberEmail = `member-${id}@example.com`;
+const backofficeEmail = `operator-${id}@example.test`;
+const clientEmail = `client-${id}@example.test`;
 const north = `north-${id}`;
 const south = `south-${id}`;
 const origin = 'http://localhost:3000';
+const operatorOrigin = 'http://admin.localhost:3001';
 const gateway = 'e2e-gateway-value-do-not-use-in-production';
 const password = 'test-password-strong-enough';
 const sent: Email[] = [];
@@ -19,8 +28,10 @@ const config = readConfig({
   ...process.env,
   APP_ENV: 'test',
   WEB_ORIGIN: origin,
+  BACKOFFICE_ORIGIN: operatorOrigin,
+  BACKOFFICE_AUTH_SECRET:
+    'test-only-operator-secret-with-more-than-32-characters',
   API_GATEWAY_KEY: gateway,
-  ALLOW_SIGNUP: 'true',
   BETTER_AUTH_SECRET: 'test-only-secret-with-more-than-32-characters',
   EMAIL_MODE: 'resend',
   EMAIL_FROM: 'SchoolSoft <notifications@example.com>',
@@ -52,7 +63,11 @@ describe('SchoolSoft API', () => {
         where: { slug: { in: [north, south] } },
       });
       await db.user.deleteMany({
-        where: { email: { in: [ownerEmail, memberEmail] } },
+        where: {
+          email: {
+            in: [ownerEmail, memberEmail, backofficeEmail, clientEmail],
+          },
+        },
       });
     }
     await app?.close();
@@ -67,12 +82,16 @@ describe('SchoolSoft API', () => {
     return test;
   }
 
-  async function register(email: string, ip: string) {
+  async function verifyAndSignIn(email: string, ip: string) {
     const http = request(app.getHttpServer());
-    const signUp = await headers(http.post('/api/auth/sign-up/email'), ip)
-      .send({ name: 'SchoolSoft tester', email, password, callbackURL: '/' })
-      .expect(200);
-    expect(signUp.headers['set-cookie']).toBeUndefined();
+    await db.$transaction((transaction) =>
+      seedCredential(transaction, {
+        email,
+        name: 'SchoolSoft tester',
+        password,
+        emailVerified: false,
+      }),
+    );
     await headers(http.post('/api/auth/sign-in/email'), ip)
       .send({ email, password })
       .expect(403);
@@ -100,10 +119,120 @@ describe('SchoolSoft API', () => {
       .expect(401);
     await headers(http.get('/v1/workspace'), '192.0.2.1').expect(200, {
       viewer: null,
-      allowSignup: true,
+      allowSignup: false,
       requireVerification: true,
     });
     await headers(http.get('/v1/organizations'), '192.0.2.1').expect(401);
+    const rejectedEmail = 'signup-rejected@example.test';
+    await headers(http.post('/api/auth/sign-up/email'), '192.0.2.1')
+      .send({ name: 'Blocked registration', email: rejectedEmail, password })
+      .expect(404);
+    expect(
+      await db.user.findUnique({ where: { email: rejectedEmail } }),
+    ).toBeNull();
+  });
+
+  it('isolates operator sessions and requires successful TOTP for Backoffice access', async () => {
+    const auth = app.get<OperatorAuth>(OPERATOR_AUTH)!;
+    const { secretConfig: key } = await auth.$context;
+    const secret = randomUUID().replaceAll('-', '');
+    const operator = await db.$transaction(async (tx) => {
+      await seedCredential(tx, {
+        email: clientEmail,
+        name: 'Browser member',
+        password,
+        emailVerified: true,
+      });
+      const user = await seedCredential(tx, {
+        email: backofficeEmail,
+        name: 'Browser operator',
+        password,
+        emailVerified: true,
+        systemAdmin: true,
+      });
+      await tx.user.update({
+        where: { id: user.id },
+        data: { twoFactorEnabled: true },
+      });
+      await tx.twoFactor.create({
+        data: {
+          id: randomUUID(),
+          userId: user.id,
+          secret: await symmetricEncrypt({ key, data: secret }),
+          backupCodes: await symmetricEncrypt({ key, data: '[]' }),
+        },
+      });
+      return user;
+    });
+    const server = request(app.getHttpServer());
+    const browser = request.agent(app.getHttpServer());
+    const prepare = (test: request.Test) =>
+      headers(test, '192.0.2.130').set('origin', operatorOrigin);
+    await server
+      .post('/api/operator-auth/sign-in/email')
+      .set('origin', operatorOrigin)
+      .expect(401);
+    await headers(
+      server.post('/api/operator-auth/sign-in/email'),
+      '192.0.2.2',
+    ).expect(403);
+    await prepare(server.post('/api/operator-auth/two-factor/disable')).expect(
+      404,
+    );
+    await prepare(server.get('/v1/backoffice/session')).expect(401);
+    await prepare(server.post('/api/operator-auth/sign-in/email'))
+      .send({ email: clientEmail, password })
+      .expect(401);
+    const schoolSession = await headers(
+      server.post('/api/auth/sign-in/email'),
+      '192.0.2.132',
+    )
+      .send({ email: clientEmail, password })
+      .expect(200);
+    const schoolCookie = (
+      schoolSession.headers['set-cookie'] as unknown as string[]
+    )
+      .map((value) => value.split(';')[0])
+      .join('; ');
+    await prepare(server.get('/v1/backoffice/session'))
+      .set('cookie', schoolCookie)
+      .expect(401);
+    await headers(server.post('/api/auth/sign-in/email'), '192.0.2.132')
+      .send({ email: backofficeEmail, password })
+      .expect(401);
+
+    const challenge = await prepare(
+      browser.post('/api/operator-auth/sign-in/email'),
+    )
+      .send({ email: backofficeEmail, password })
+      .expect(200);
+    expect(challenge.body).toEqual({
+      twoFactorRedirect: true,
+      twoFactorMethods: ['totp'],
+    });
+    await prepare(browser.get('/v1/backoffice/session')).expect(401);
+    const { code } = await auth.api.generateTOTP({ body: { secret } });
+    await prepare(browser.post('/api/operator-auth/two-factor/verify-totp'))
+      .send({ code: code === '000000' ? '999999' : '000000' })
+      .expect(401);
+    await prepare(browser.post('/api/operator-auth/two-factor/verify-totp'))
+      .send({ code })
+      .expect(200);
+    await prepare(browser.get('/v1/backoffice/session')).expect(200, {
+      id: operator.id,
+      name: operator.name,
+      email: operator.email,
+    });
+    await headers(browser.get('/v1/workspace'), '192.0.2.132').expect(200, {
+      viewer: null,
+      allowSignup: false,
+      requireVerification: true,
+    });
+
+    await prepare(browser.post('/api/operator-auth/sign-out'))
+      .send({})
+      .expect(200);
+    await prepare(browser.get('/v1/backoffice/session')).expect(401);
   });
 
   it('serves the reference in development without making application routes public', async () => {
@@ -152,8 +281,8 @@ describe('SchoolSoft API', () => {
     const http = request(app.getHttpServer());
     const ownerIp = '192.0.2.10';
     const memberIp = '192.0.2.11';
-    const owner = await register(ownerEmail, ownerIp);
-    const member = await register(memberEmail, memberIp);
+    const owner = await verifyAndSignIn(ownerEmail, ownerIp);
+    const member = await verifyAndSignIn(memberEmail, memberIp);
     const northOrg = await headers(
       http.post('/v1/organizations'),
       ownerIp,

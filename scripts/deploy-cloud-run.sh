@@ -52,6 +52,11 @@ gcloud run jobs deploy schoolsoft-migrate "${cloud_args[@]}" --image "$migration
   --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 600s --execute-now --wait
 
 runtime_secrets='DATABASE_URL=schoolsoft-database-url:latest,REDIS_URL=schoolsoft-redis-url:latest,BETTER_AUTH_SECRET=schoolsoft-auth-secret:latest,API_GATEWAY_KEY=schoolsoft-gateway-key:latest,RESEND_API_KEY=schoolsoft-resend-key:latest'
+runtime_env="^|^APP_ENV=production|WEB_ORIGIN=$WEB_ORIGIN|EMAIL_MODE=resend|EMAIL_FROM=$EMAIL_FROM|SENTRY_RELEASE=$GITHUB_SHA"
+if [[ -n "${BACKOFFICE_ORIGIN:-}" ]]; then
+  runtime_env="$runtime_env|BACKOFFICE_ORIGIN=$BACKOFFICE_ORIGIN"
+  runtime_secrets="$runtime_secrets,BACKOFFICE_AUTH_SECRET=schoolsoft-backoffice-auth-secret:latest"
+fi
 if [[ "${USE_SENTRY:-false}" == "true" ]]; then
   runtime_secrets="$runtime_secrets,SENTRY_DSN=schoolsoft-sentry-dsn:latest"
 fi
@@ -65,7 +70,7 @@ gcloud run deploy "$service" "${cloud_args[@]}" --image "$runtime" \
   --max-instances 5 --concurrency 40 --timeout 30s --cpu 1 --memory 512Mi \
   --startup-probe 'httpGet.path=/health/ready,httpGet.port=4000,periodSeconds=5,timeoutSeconds=3,failureThreshold=20' \
   --liveness-probe 'httpGet.path=/health/live,httpGet.port=4000,periodSeconds=10,timeoutSeconds=3,failureThreshold=3' \
-  --set-env-vars "^|^APP_ENV=production|WEB_ORIGIN=$WEB_ORIGIN|EMAIL_MODE=resend|EMAIL_FROM=$EMAIL_FROM|ALLOW_SIGNUP=${ALLOW_SIGNUP:-false}|SENTRY_RELEASE=$GITHUB_SHA" \
+  --set-env-vars "$runtime_env" \
   --set-secrets "$runtime_secrets"
 
 service_status=$(gcloud run services describe "$service" "${cloud_args[@]}" --format='json(status)')
