@@ -58,6 +58,21 @@ export const authPaths: OpenAPIObject['paths'] = {
         200: {
           description:
             'Authenticator challenge established with an HttpOnly challenge cookie',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['twoFactorRedirect', 'twoFactorMethods'],
+                properties: {
+                  twoFactorRedirect: { type: 'boolean', enum: [true] },
+                  twoFactorMethods: {
+                    type: 'array',
+                    items: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
         },
         401: invalidCredentials,
         403: { description: 'Backoffice origin is required' },
@@ -92,6 +107,15 @@ export const authPaths: OpenAPIObject['paths'] = {
         200: {
           description:
             'Backoffice session established with an HttpOnly session cookie',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['token', 'user'],
+                properties: { token: { type: 'string' }, user },
+              },
+            },
+          },
         },
         401: { description: 'The code or challenge is invalid' },
         429: throttled,
@@ -104,7 +128,18 @@ export const authPaths: OpenAPIObject['paths'] = {
       summary: 'End the current Backoffice session',
       security: [{ gatewayKey: [], operatorSession: [] }],
       responses: {
-        200: { description: 'Backoffice session cookie cleared' },
+        200: {
+          description: 'Backoffice session cookie cleared',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['success'],
+                properties: { success: { type: 'boolean' } },
+              },
+            },
+          },
+        },
         401: deniedGateway,
       },
     },
