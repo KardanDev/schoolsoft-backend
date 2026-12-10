@@ -35,15 +35,41 @@ const schema = z
         'Use an HTTP(S) origin without a trailing slash or path',
       ),
     API_GATEWAY_KEY: z.string().min(32).optional(),
-    ALLOW_SIGNUP: z
-      .enum(['true', 'false'])
-      .default('false')
-      .transform((value) => value === 'true'),
+    BACKOFFICE_ORIGIN: z
+      .url({ protocol: /^https?$/ })
+      .refine((value) => URL.parse(value)?.origin === value)
+      .optional(),
+    BACKOFFICE_AUTH_SECRET: z.string().min(32).optional(),
     EMAIL_MODE: z.enum(['preview', 'resend']).default('preview'),
     EMAIL_FROM: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((config, context) => {
+    if (config.BACKOFFICE_ORIGIN) {
+      if (
+        URL.parse(config.BACKOFFICE_ORIGIN)?.hostname ===
+          URL.parse(config.WEB_ORIGIN)?.hostname ||
+        (config.APP_ENV === 'production' &&
+          !config.BACKOFFICE_ORIGIN.startsWith('https://'))
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['BACKOFFICE_ORIGIN'],
+          message: 'Use a separate hostname and HTTPS in production',
+        });
+      }
+      if (
+        !config.BACKOFFICE_AUTH_SECRET ||
+        config.BACKOFFICE_AUTH_SECRET === config.BETTER_AUTH_SECRET
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['BACKOFFICE_AUTH_SECRET'],
+          message:
+            'Generate a separate random Backoffice authentication secret',
+        });
+      }
+    }
     if (config.APP_ENV === 'production') {
       if (!config.WEB_ORIGIN.startsWith('https://')) {
         context.addIssue({

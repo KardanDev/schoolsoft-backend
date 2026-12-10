@@ -91,8 +91,8 @@ jobs:
       CLOUD_RUN_NETWORK: ${{ vars.CLOUD_RUN_NETWORK }}
       CLOUD_RUN_SUBNET: ${{ vars.CLOUD_RUN_SUBNET }}
       WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+      BACKOFFICE_ORIGIN: ${{ vars.BACKOFFICE_ORIGIN }}
       EMAIL_FROM: ${{ vars.EMAIL_FROM }}
-      ALLOW_SIGNUP: ${{ vars.ALLOW_SIGNUP || 'false' }}
       USE_SENTRY: ${{ vars.USE_SENTRY || 'false' }}
     steps:
       - uses: actions/checkout@v7
@@ -121,6 +121,7 @@ jobs:
       DEV_GCP_REGION: ${{ vars.DEV_GCP_REGION }}
       DEV_CLOUD_SQL_CONNECTION: ${{ vars.DEV_CLOUD_SQL_CONNECTION }}
       DEV_WEB_ORIGIN: ${{ vars.DEV_WEB_ORIGIN }}
+      DEV_BACKOFFICE_ORIGIN: ${{ vars.DEV_BACKOFFICE_ORIGIN }}
     steps:
       - uses: actions/checkout@v7
       - uses: google-github-actions/auth@v3

@@ -10,7 +10,7 @@ export const referencePath = '/docs';
 export const documentPath = '/openapi.json';
 
 export function createOpenApiDocument(app: INestApplication) {
-  const { WEB_ORIGIN } = app.get<AppConfig>(APP_CONFIG);
+  const { WEB_ORIGIN, BACKOFFICE_ORIGIN } = app.get<AppConfig>(APP_CONFIG);
   const sessionCookie = `${WEB_ORIGIN.startsWith('https:') ? '__Secure-' : ''}${authCookiePrefix}.session_token`;
   const options = new DocumentBuilder()
     .setTitle('SchoolSoft API')
@@ -31,6 +31,15 @@ export function createOpenApiDocument(app: INestApplication) {
       sessionCookie,
       { type: 'apiKey', description: 'HttpOnly Better Auth session cookie' },
       'sessionCookie',
+    )
+    .addCookieAuth(
+      `${BACKOFFICE_ORIGIN?.startsWith('https:') ? '__Secure-' : ''}schoolsoft-operator.session_token`,
+      {
+        type: 'apiKey',
+        description:
+          'HttpOnly Backoffice session after authenticator verification',
+      },
+      'operatorSession',
     )
     .build();
 
