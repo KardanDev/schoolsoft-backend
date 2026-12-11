@@ -73,7 +73,7 @@ export class AppModule {
       providers: [
         {
           provide: OPERATOR_AUTH,
-          inject: [APP_CONFIG, DatabaseService, RedisService],
+          inject: [APP_CONFIG, DatabaseService, RedisService, EMAIL_TRANSPORT],
           useFactory: createOperatorAuth,
         },
         TenantsService,

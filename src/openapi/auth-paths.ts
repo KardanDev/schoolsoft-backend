@@ -57,7 +57,7 @@ export const authPaths: OpenAPIObject['paths'] = {
       responses: {
         200: {
           description:
-            'Authenticator challenge established with an HttpOnly challenge cookie',
+            'Email code challenge established with an HttpOnly challenge cookie',
           content: {
             'application/json': {
               schema: {
@@ -80,10 +80,34 @@ export const authPaths: OpenAPIObject['paths'] = {
       },
     },
   },
-  '/api/operator-auth/two-factor/verify-totp': {
+  '/api/operator-auth/two-factor/send-otp': {
     post: {
       tags: ['Backoffice'],
-      summary: 'Verify the current Backoffice authenticator challenge',
+      summary: 'Send a one-time code for the current Backoffice challenge',
+      security: gateway,
+      responses: {
+        200: {
+          description: 'Email code accepted for delivery',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { status: { type: 'boolean' } },
+                required: ['status'],
+              },
+            },
+          },
+        },
+        401: { description: 'A valid password challenge is required' },
+        429: throttled,
+        503: { description: 'Email delivery unavailable' },
+      },
+    },
+  },
+  '/api/operator-auth/two-factor/verify-otp': {
+    post: {
+      tags: ['Backoffice'],
+      summary: 'Verify the Backoffice code sent by email',
       security: gateway,
       requestBody: {
         required: true,

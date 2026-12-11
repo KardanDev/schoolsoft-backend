@@ -37,7 +37,7 @@ export function createOpenApiDocument(app: INestApplication) {
       {
         type: 'apiKey',
         description:
-          'HttpOnly Backoffice session after authenticator verification',
+          'HttpOnly Backoffice session after email code verification',
       },
       'operatorSession',
     )

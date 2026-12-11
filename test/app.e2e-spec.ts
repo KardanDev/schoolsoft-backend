@@ -1,13 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { seedCredential } from '../src/dev/seed-credentials.js';
 import type { INestApplication } from '@nestjs/common';
-import { symmetricEncrypt } from 'better-auth/crypto';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap.js';
-import {
-  OPERATOR_AUTH,
-  type OperatorAuth,
-} from '../src/backoffice/operator-auth.js';
 import { readConfig } from '../src/config.js';
 import { DatabaseService } from '../src/infrastructure/database.service.js';
 import type { Email } from '../src/notifications/email.service.js';
@@ -24,6 +19,7 @@ const operatorOrigin = 'http://admin.localhost:3001';
 const gateway = 'e2e-gateway-value-do-not-use-in-production';
 const password = 'test-password-strong-enough';
 const sent: Email[] = [];
+let rejectNextBackofficeEmail = false;
 const config = readConfig({
   ...process.env,
   APP_ENV: 'test',
@@ -45,6 +41,10 @@ describe('SchoolSoft API', () => {
   beforeAll(async () => {
     app = await createApp(config, {
       async send(email) {
+        if (email.to === backofficeEmail && rejectNextBackofficeEmail) {
+          rejectNextBackofficeEmail = false;
+          throw new Error('Test delivery failure');
+        }
         sent.push(email);
         return 'sent';
       },
@@ -132,10 +132,7 @@ describe('SchoolSoft API', () => {
     ).toBeNull();
   });
 
-  it('isolates operator sessions and requires successful TOTP for Backoffice access', async () => {
-    const auth = app.get<OperatorAuth>(OPERATOR_AUTH)!;
-    const { secretConfig: key } = await auth.$context;
-    const secret = randomUUID().replaceAll('-', '');
+  it('isolates operator sessions and requires an emailed code for Backoffice access', async () => {
     const operator = await db.$transaction(async (tx) => {
       await seedCredential(tx, {
         email: clientEmail,
@@ -153,14 +150,6 @@ describe('SchoolSoft API', () => {
       await tx.user.update({
         where: { id: user.id },
         data: { twoFactorEnabled: true },
-      });
-      await tx.twoFactor.create({
-        data: {
-          id: randomUUID(),
-          userId: user.id,
-          secret: await symmetricEncrypt({ key, data: secret }),
-          backupCodes: await symmetricEncrypt({ key, data: '[]' }),
-        },
       });
       return user;
     });
@@ -180,6 +169,12 @@ describe('SchoolSoft API', () => {
       404,
     );
     await prepare(server.get('/v1/backoffice/session')).expect(401);
+    await prepare(server.post('/api/operator-auth/two-factor/send-otp'))
+      .send({})
+      .expect(401);
+    await prepare(server.post('/api/operator-auth/two-factor/verify-totp'))
+      .send({})
+      .expect(404);
     await prepare(server.post('/api/operator-auth/sign-in/email'))
       .send({ email: clientEmail, password })
       .expect(401);
@@ -208,14 +203,25 @@ describe('SchoolSoft API', () => {
       .expect(200);
     expect(challenge.body).toEqual({
       twoFactorRedirect: true,
-      twoFactorMethods: ['totp'],
+      twoFactorMethods: ['otp'],
     });
     await prepare(browser.get('/v1/backoffice/session')).expect(401);
-    const { code } = await auth.api.generateTOTP({ body: { secret } });
-    await prepare(browser.post('/api/operator-auth/two-factor/verify-totp'))
+    rejectNextBackofficeEmail = true;
+    await prepare(browser.post('/api/operator-auth/two-factor/send-otp'))
+      .send({})
+      .expect(503);
+    expect(sent.some((message) => message.to === backofficeEmail)).toBe(false);
+    await prepare(browser.post('/api/operator-auth/two-factor/send-otp'))
+      .send({})
+      .expect(200);
+    const message = sent.find((email) => email.to === backofficeEmail);
+    expect(message?.subject).toBe('Your SchoolSoft Backoffice sign-in code');
+    const code = message?.text.match(/Your sign-in code is (\d{6})\./)?.[1];
+    expect(code).toBeDefined();
+    await prepare(browser.post('/api/operator-auth/two-factor/verify-otp'))
       .send({ code: code === '000000' ? '999999' : '000000' })
       .expect(401);
-    await prepare(browser.post('/api/operator-auth/two-factor/verify-totp'))
+    await prepare(browser.post('/api/operator-auth/two-factor/verify-otp'))
       .send({ code })
       .expect(200);
     await prepare(browser.get('/v1/backoffice/session')).expect(200, {
@@ -233,6 +239,9 @@ describe('SchoolSoft API', () => {
       .send({})
       .expect(200);
     await prepare(browser.get('/v1/backoffice/session')).expect(401);
+    await prepare(browser.post('/api/operator-auth/two-factor/verify-otp'))
+      .send({ code })
+      .expect(401);
   });
 
   it('serves the reference in development without making application routes public', async () => {
