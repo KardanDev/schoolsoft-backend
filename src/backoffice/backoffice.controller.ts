@@ -2,8 +2,10 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   NotFoundException,
+  Param,
   Post,
   Req,
   UnauthorizedException,
@@ -13,6 +15,7 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiSecurity,
@@ -25,7 +28,11 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DatabaseService } from '../infrastructure/database.service.js';
-import { schoolProfileSchema } from '../openapi/schemas.js';
+import { PrincipalInvitationsService } from '../onboarding/principal-invitations.service.js';
+import {
+  principalInvitationResultSchema,
+  schoolProfileSchema,
+} from '../openapi/schemas.js';
 import { OPERATOR_AUTH, type OperatorAuth } from './operator-auth.js';
 import {
   SchoolRegistryService,
@@ -44,6 +51,8 @@ export class BackofficeController {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(SchoolRegistryService)
     private readonly schools: SchoolRegistryService,
+    @Inject(PrincipalInvitationsService)
+    private readonly invitations: PrincipalInvitationsService,
   ) {}
 
   @Get('session')
@@ -72,8 +81,19 @@ export class BackofficeController {
   @ApiOkResponse({
     schema: {
       type: 'object',
-      required: ['schools'],
-      properties: { schools: { type: 'array', items: schoolProfileSchema } },
+      required: ['schools', 'counts'],
+      properties: {
+        schools: { type: 'array', items: schoolProfileSchema },
+        counts: {
+          type: 'object',
+          required: ['schools', 'pendingInvitations', 'activatedPrincipals'],
+          properties: {
+            schools: { type: 'integer', minimum: 0 },
+            pendingInvitations: { type: 'integer', minimum: 0 },
+            activatedPrincipals: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
     },
   })
   async listSchools(@Req() request: Request) {
@@ -98,6 +118,53 @@ export class BackofficeController {
   async createSchool(@Req() request: Request, @Body() input: unknown) {
     const actor = await this.getOperator(request);
     return this.schools.create(actor.id, input);
+  }
+
+  @Post('schools/:schoolId/principal/invitation')
+  @AllowAnonymous()
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Issue or resend the first Principal invitation' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        email: { type: 'string', format: 'email' },
+        locale: { type: 'string', enum: ['en', 'pt-PT'] },
+        resend: { type: 'boolean' },
+      },
+      required: ['email', 'locale'],
+    },
+  })
+  @ApiOkResponse({ schema: principalInvitationResultSchema })
+  @ApiBadRequestResponse({ description: 'Invitation details are invalid' })
+  @ApiNotFoundResponse({ description: 'School does not exist' })
+  @ApiConflictResponse({
+    description: 'An existing account or invitation prevents this request',
+  })
+  async issuePrincipal(
+    @Req() request: Request,
+    @Param('schoolId') schoolId: string,
+    @Body() input: unknown,
+  ) {
+    const actor = await this.getOperator(request);
+    return this.invitations.issue(actor.id, schoolId, input);
+  }
+
+  @Post('schools/:schoolId/principal/revoke')
+  @AllowAnonymous()
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Revoke the outstanding Principal invitation' })
+  @ApiOkResponse({ schema: principalInvitationResultSchema })
+  @ApiNotFoundResponse({ description: 'The invitation does not exist' })
+  @ApiConflictResponse({
+    description: 'An accepted invitation cannot be revoked',
+  })
+  async revokePrincipal(
+    @Req() request: Request,
+    @Param('schoolId') schoolId: string,
+  ) {
+    const actor = await this.getOperator(request);
+    return this.invitations.revoke(actor.id, schoolId);
   }
 
   private async getOperator(request: Request) {

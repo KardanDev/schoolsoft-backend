@@ -21,6 +21,8 @@ import {
   type EmailTransport,
 } from './notifications/email.service.js';
 import { NotificationsService } from './notifications/notifications.service.js';
+import { PrincipalActivationController } from './onboarding/principal-activation.controller.js';
+import { PrincipalInvitationsService } from './onboarding/principal-invitations.service.js';
 import { SchoolsController } from './tenants/schools.controller.js';
 import { TenantsController } from './tenants/tenants.controller.js';
 import { TenantsService } from './tenants/tenants.service.js';
@@ -70,6 +72,7 @@ export class AppModule {
       controllers: [
         BackofficeController,
         HealthController,
+        PrincipalActivationController,
         SchoolsController,
         TenantsController,
         WorkspaceController,
@@ -77,6 +80,7 @@ export class AppModule {
       providers: [
         AuditService,
         SchoolRegistryService,
+        PrincipalInvitationsService,
         {
           provide: OPERATOR_AUTH,
           inject: [APP_CONFIG, DatabaseService, RedisService, EMAIL_TRANSPORT],

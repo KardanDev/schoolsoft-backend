@@ -33,6 +33,12 @@ export class TenantsService {
     const result = createTenantInput.safeParse(input);
     if (!result.success)
       throw new BadRequestException('Enter a valid organization name and slug');
+    const principal = await this.database.member.findFirst({
+      where: { userId: user.id, role: 'principal' },
+      select: { id: true },
+    });
+    if (principal)
+      throw new ForbiddenException('Principals cannot register schools');
     const createdAt = new Date();
     try {
       return await this.database.organization.create({
