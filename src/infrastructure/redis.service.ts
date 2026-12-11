@@ -44,6 +44,13 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
 
   readonly authStorage = this.createAuthStorage('auth');
   readonly operatorAuthStorage = this.createAuthStorage('operator-auth');
+  private readonly activationStorage = this.createAuthStorage(
+    'principal-activation',
+  );
+
+  async allowActivationAttempt(ip: string) {
+    return (await this.activationStorage.increment(ip, 60)) <= 10;
+  }
 
   private createAuthStorage(namespace: string) {
     const storageKey = (key: string) => `${this.prefix}${namespace}:${key}`;

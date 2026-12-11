@@ -12,6 +12,7 @@ const ownerEmail = `owner-${id}@example.com`;
 const memberEmail = `member-${id}@example.com`;
 const backofficeEmail = `operator-${id}@example.test`;
 const clientEmail = `client-${id}@example.test`;
+const principalEmail = `principal-${id}@example.test`;
 const north = `north-${id}`;
 const south = `south-${id}`;
 const registeredSchool = `registered-${id}`;
@@ -21,6 +22,7 @@ const gateway = 'e2e-gateway-value-do-not-use-in-production';
 const password = 'test-password-strong-enough';
 const sent: Email[] = [];
 let rejectNextBackofficeEmail = false;
+let rejectNextPrincipalEmail = false;
 const config = readConfig({
   ...process.env,
   APP_ENV: 'test',
@@ -42,6 +44,10 @@ describe('SchoolSoft API', () => {
   beforeAll(async () => {
     app = await createApp(config, {
       async send(email) {
+        if (email.to === principalEmail && rejectNextPrincipalEmail) {
+          rejectNextPrincipalEmail = false;
+          throw new Error('Test invitation delivery failure');
+        }
         if (email.to === backofficeEmail && rejectNextBackofficeEmail) {
           rejectNextBackofficeEmail = false;
           throw new Error('Test delivery failure');
@@ -66,7 +72,13 @@ describe('SchoolSoft API', () => {
       await db.user.deleteMany({
         where: {
           email: {
-            in: [ownerEmail, memberEmail, backofficeEmail, clientEmail],
+            in: [
+              ownerEmail,
+              memberEmail,
+              backofficeEmail,
+              clientEmail,
+              principalEmail,
+            ],
           },
         },
       });
@@ -109,6 +121,126 @@ describe('SchoolSoft API', () => {
     const setCookie = response.headers['set-cookie'] as unknown as string[];
     expect(setCookie[0]).toContain('HttpOnly');
     return setCookie.map((value) => value.split(';')[0]).join('; ');
+  }
+
+  async function verifyPrincipalOnboarding(
+    operator: ReturnType<typeof request.agent>,
+    schoolId: string,
+  ) {
+    const http = request(app.getHttpServer());
+    const invitationPath = `/v1/backoffice/schools/${schoolId}/principal`;
+    const createInvitation = (resend = false, email = principalEmail) =>
+      headers(operator.post(`${invitationPath}/invitation`), '192.0.2.130')
+        .set('origin', operatorOrigin)
+        .send({ email, locale: 'pt-PT', resend });
+    const linkToken = () => {
+      const email = sent
+        .filter((message) => message.to === principalEmail)
+        .at(-1);
+      const link = email?.text.match(
+        /https?:\/\/[^\s]+\/activate#token=([\w-]{43})/,
+      );
+      expect(link?.[1]).toBeDefined();
+      expect(email?.text).toContain(`${origin}/s/${registeredSchool}`);
+      return link![1];
+    };
+    const activate = (token: string, extra = {}) =>
+      headers(http.post('/v1/activation/principal'), '192.0.2.187').send({
+        token,
+        name: 'Invited Principal',
+        password,
+        ...extra,
+      });
+
+    await headers(http.post(`${invitationPath}/invitation`), '192.0.2.188')
+      .send({ email: principalEmail, locale: 'en' })
+      .expect(401);
+    await createInvitation(false, clientEmail).expect(409);
+    rejectNextPrincipalEmail = true;
+    const failed = await createInvitation().expect(200);
+    expect(failed.body.invitation.delivery).toBe('failed');
+    await createInvitation().expect(200, failed.body);
+    expect(sent.some(({ to }) => to === principalEmail)).toBe(false);
+
+    const delivered = await createInvitation(true).expect(200);
+    expect(delivered.body.invitation.delivery).toBe('sent');
+    expect(delivered.body.previewUrl).toBeUndefined();
+    const expired = linkToken();
+    await db.principalInvitation.update({
+      where: { schoolId },
+      data: { expiresAt: new Date(0) },
+    });
+    await activate(expired).expect(404);
+    await createInvitation(true).expect(200);
+    const revoked = linkToken();
+    expect(revoked).not.toBe(expired);
+    await headers(operator.post(`${invitationPath}/revoke`), '192.0.2.130')
+      .set('origin', operatorOrigin)
+      .send({})
+      .expect(200);
+    await activate(revoked).expect(404);
+
+    await createInvitation().expect(200);
+    const valid = linkToken();
+    const persisted = await db.principalInvitation.findUniqueOrThrow({
+      where: { schoolId },
+    });
+    expect(persisted.tokenHash).not.toBe(valid);
+    await activate(valid, { role: 'owner' }).expect(400);
+    await http
+      .post('/v1/activation/principal')
+      .send({ token: valid })
+      .expect(401);
+    const activations = await Promise.all([activate(valid), activate(valid)]);
+    expect(
+      activations
+        .map(({ status }) => status)
+        .toSorted((left, right) => left - right),
+    ).toEqual([200, 404]);
+    expect(activations.find(({ status }) => status === 200)?.body).toEqual({
+      schoolUrl: `${origin}/s/${registeredSchool}`,
+    });
+
+    const principal = await db.user.findUniqueOrThrow({
+      where: { email: principalEmail },
+    });
+    expect(principal.emailVerified).toBe(true);
+    const signIn = await headers(
+      http.post('/api/auth/sign-in/email'),
+      '192.0.2.189',
+    )
+      .send({ email: principalEmail, password })
+      .expect(200);
+    const cookie = (signIn.headers['set-cookie'] as unknown as string[])
+      .map((value) => value.split(';')[0])
+      .join('; ');
+    const overview = await headers(
+      http.get(`/v1/schools/${registeredSchool}/overview`),
+      '192.0.2.189',
+      cookie,
+    ).expect(200);
+    expect(overview.body).toMatchObject({
+      role: 'principal',
+      canSendNotification: false,
+    });
+    await headers(
+      http.post(`/v1/schools/${registeredSchool}/notifications/test`),
+      '192.0.2.189',
+      cookie,
+    ).expect(403);
+    await headers(http.post('/v1/organizations'), '192.0.2.189', cookie)
+      .send({ name: 'Denied registration', slug: `denied-${id}` })
+      .expect(403);
+    await headers(
+      http.get('/v1/backoffice/schools'),
+      '192.0.2.189',
+      cookie,
+    ).expect(401);
+    const audit = await db.auditEvent.findMany({
+      where: { schoolId, action: 'principal_activated', outcome: 'success' },
+      select: { actorId: true },
+    });
+    expect(audit).toEqual([{ actorId: principal.id }]);
   }
 
   it('allows readiness and keeps the API behind the gateway and user session', async () => {
@@ -266,6 +398,7 @@ describe('SchoolSoft API', () => {
         select: { actorId: true, outcome: true },
       }),
     ).toEqual([{ actorId: operator.id, outcome: 'success' }]);
+    await verifyPrincipalOnboarding(browser, schoolId);
     await headers(browser.get('/v1/workspace'), '192.0.2.132').expect(200, {
       viewer: null,
       allowSignup: false,
