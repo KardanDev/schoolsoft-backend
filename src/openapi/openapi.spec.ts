@@ -38,7 +38,8 @@ describe('SchoolSoft API contract', () => {
         '429'
       ],
     ).toBeDefined();
-    expect(paths['/api/auth/sign-up/email'].post).toBeDefined();
+    expect(paths['/api/auth/sign-up/email']).toBeUndefined();
+    expect(paths['/v1/backoffice/session'].get).toBeDefined();
     expect(paths['/api/auth/sign-in/email'].post).toBeDefined();
     expect(paths['/api/auth/verify-email'].get).toBeDefined();
     expect(paths['/api/auth/sign-out'].post).toBeDefined();

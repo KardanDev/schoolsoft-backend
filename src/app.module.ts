@@ -4,6 +4,11 @@ import { createObserveModule } from '@nestjs/observe';
 import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { createAuth } from './auth/auth.js';
+import { BackofficeController } from './backoffice/backoffice.controller.js';
+import {
+  createOperatorAuth,
+  OPERATOR_AUTH,
+} from './backoffice/operator-auth.js';
 import { APP_CONFIG, type AppConfig } from './config.js';
 import { HealthController } from './health.controller.js';
 import { DatabaseService } from './infrastructure/database.service.js';
@@ -59,8 +64,18 @@ export class AppModule {
         SentryModule.forRoot(),
         ...observe,
       ],
-      controllers: [HealthController, TenantsController, WorkspaceController],
+      controllers: [
+        BackofficeController,
+        HealthController,
+        TenantsController,
+        WorkspaceController,
+      ],
       providers: [
+        {
+          provide: OPERATOR_AUTH,
+          inject: [APP_CONFIG, DatabaseService, RedisService, EMAIL_TRANSPORT],
+          useFactory: createOperatorAuth,
+        },
         TenantsService,
         NotificationsService,
         {

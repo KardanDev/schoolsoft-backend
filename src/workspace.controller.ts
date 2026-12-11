@@ -26,7 +26,7 @@ export class WorkspaceController {
 
   @OptionalAuth()
   @Get()
-  @ApiOperation({ summary: 'Get sign-up settings or the signed-in workspace' })
+  @ApiOperation({ summary: 'Get the signed-in workspace or sign-in settings' })
   @ApiSecurity({ gatewayKey: [] })
   @ApiOkResponse({ schema: workspaceSchema })
   @ApiUnauthorizedResponse({
@@ -38,7 +38,7 @@ export class WorkspaceController {
     if (!session) {
       return {
         viewer: null,
-        allowSignup: this.config.ALLOW_SIGNUP,
+        allowSignup: false,
         requireVerification: this.config.EMAIL_MODE === 'resend',
       };
     }

@@ -29,6 +29,14 @@ tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 runtime="$repository/api:$tag"
 migrations="$repository/migrations:$tag"
 redis="$repository/redis:7.2-alpine"
+runtime_env="^|^APP_ENV=development|WEB_ORIGIN=$DEV_WEB_ORIGIN|EMAIL_MODE=preview|REDIS_URL=redis://127.0.0.1:6379|DATABASE_POOL_SIZE=3"
+runtime_secrets='DATABASE_URL=schoolsoft-dev-database-url:latest,BETTER_AUTH_SECRET=schoolsoft-dev-auth-secret:latest,API_GATEWAY_KEY=schoolsoft-dev-gateway-key:latest'
+if [[ -n "${DEV_BACKOFFICE_ORIGIN:-}" ]]; then
+  [[ "$DEV_BACKOFFICE_ORIGIN" == https://schoolsoft-backoffice-dev.vercel.app ]]
+  : "${DEV_BACKOFFICE_EMAIL_FROM:?}"
+  runtime_env="$runtime_env|BACKOFFICE_ORIGIN=$DEV_BACKOFFICE_ORIGIN|BACKOFFICE_EMAIL_FROM=$DEV_BACKOFFICE_EMAIL_FROM"
+  runtime_secrets="$runtime_secrets,BACKOFFICE_AUTH_SECRET=schoolsoft-dev-backoffice-auth-secret:latest,BACKOFFICE_RESEND_API_KEY=schoolsoft-dev-backoffice-resend-key:latest"
+fi
 
 require_current_dev() {
   if [[ "$(git ls-remote --exit-code origin refs/heads/dev | cut -f1)" != "$GITHUB_SHA" ]]; then
@@ -71,8 +79,8 @@ gcloud run deploy "$service" "${cloud_args[@]}" "${traffic_flags[@]}" \
   --min 0 --max 1 --concurrency 20 --timeout 30s \
   --container api --image "$runtime" --port 4000 --cpu 1 --memory 512Mi --depends-on redis \
   --startup-probe 'httpGet.path=/health/ready,httpGet.port=4000,periodSeconds=5,timeoutSeconds=3,failureThreshold=20' \
-  --set-env-vars "^|^APP_ENV=development|WEB_ORIGIN=$DEV_WEB_ORIGIN|EMAIL_MODE=preview|ALLOW_SIGNUP=true|REDIS_URL=redis://127.0.0.1:6379|DATABASE_POOL_SIZE=3" \
-  --set-secrets DATABASE_URL=schoolsoft-dev-database-url:latest,BETTER_AUTH_SECRET=schoolsoft-dev-auth-secret:latest,API_GATEWAY_KEY=schoolsoft-dev-gateway-key:latest \
+  --set-env-vars "$runtime_env" \
+  --set-secrets "$runtime_secrets" \
   --container redis --image "$redis" --cpu 1 --memory 128Mi \
   --startup-probe tcpSocket.port=6379,periodSeconds=2,timeoutSeconds=1,failureThreshold=15
 

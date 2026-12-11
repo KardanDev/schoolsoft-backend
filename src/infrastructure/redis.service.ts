@@ -42,28 +42,33 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
     return this.client.ping();
   }
 
-  readonly authStorage = {
-    get: (key: string) => this.client.get(`${this.prefix}auth:${key}`),
-    getAndDelete: (key: string) =>
-      this.client.getDel(`${this.prefix}auth:${key}`),
-    increment: async (key: string, ttl: number) =>
-      Number(
-        await this.client.eval(
-          'local value = redis.call("INCR", KEYS[1]); if value == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]); end; return value',
-          { keys: [`${this.prefix}auth:${key}`], arguments: [String(ttl)] },
+  readonly authStorage = this.createAuthStorage('auth');
+  readonly operatorAuthStorage = this.createAuthStorage('operator-auth');
+
+  private createAuthStorage(namespace: string) {
+    const storageKey = (key: string) => `${this.prefix}${namespace}:${key}`;
+    return {
+      get: (key: string) => this.client.get(storageKey(key)),
+      getAndDelete: (key: string) => this.client.getDel(storageKey(key)),
+      increment: async (key: string, ttl: number) =>
+        Number(
+          await this.client.eval(
+            'local value = redis.call("INCR", KEYS[1]); if value == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]); end; return value',
+            { keys: [storageKey(key)], arguments: [String(ttl)] },
+          ),
         ),
-      ),
-    set: async (key: string, value: string, ttl?: number) => {
-      await this.client.set(
-        `${this.prefix}auth:${key}`,
-        value,
-        ttl ? { expiration: { type: 'EX', value: ttl } } : undefined,
-      );
-    },
-    delete: async (key: string) => {
-      await this.client.del(`${this.prefix}auth:${key}`);
-    },
-  };
+      set: async (key: string, value: string, ttl?: number) => {
+        await this.client.set(
+          storageKey(key),
+          value,
+          ttl ? { expiration: { type: 'EX', value: ttl } } : undefined,
+        );
+      },
+      delete: async (key: string) => {
+        await this.client.del(storageKey(key));
+      },
+    };
+  }
 
   async reserveNotification(userId: string, seconds: number) {
     return (
