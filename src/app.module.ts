@@ -19,6 +19,7 @@ import {
   type EmailTransport,
 } from './notifications/email.service.js';
 import { NotificationsService } from './notifications/notifications.service.js';
+import { SchoolsController } from './tenants/schools.controller.js';
 import { TenantsController } from './tenants/tenants.controller.js';
 import { TenantsService } from './tenants/tenants.service.js';
 
@@ -67,6 +68,7 @@ export class AppModule {
       controllers: [
         BackofficeController,
         HealthController,
+        SchoolsController,
         TenantsController,
         WorkspaceController,
       ],
