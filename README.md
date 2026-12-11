@@ -26,7 +26,7 @@ Open the web app at `http://localhost:3000` and sign in with a seeded account. L
 
 Set `SCHOOLSOFT_SEED_CLIENT_EMAIL`, `SCHOOLSOFT_SEED_CLIENT_NAME` and `SCHOOLSOFT_SEED_CLIENT_PASSWORD` in your shell. Optionally set `SCHOOLSOFT_SEED_SCHOOL_NAME` and `SCHOOLSOFT_SEED_SCHOOL_SLUG` to seed a school membership. After migrating PostgreSQL, run `pnpm build` and `pnpm db:seed`. The seed command uses the configured local database and supports repeat runs with the same identifiers. Use local test identities and keep credentials in an untracked file or a password manager.
 
-For Backoffice, use `BACKOFFICE_ORIGIN=http://admin.localhost:3001` and generate a distinct `BACKOFFICE_AUTH_SECRET` for the API. Supply `SCHOOLSOFT_SEED_OPERATOR_EMAIL`, `SCHOOLSOFT_SEED_OPERATOR_NAME`, `SCHOOLSOFT_SEED_OPERATOR_PASSWORD` and `SCHOOLSOFT_SEED_OPERATOR_TOTP` when seeding. Use a separate email and a randomly generated Base32 secret of 32 characters from your authenticator setup. The seed command hashes passwords and encrypts the authenticator secret. See the [Backoffice setup](https://github.com/KardanDev/schoolsoft-backoffice#local-setup).
+For Backoffice, use `BACKOFFICE_ORIGIN=http://admin.localhost:3001` and generate a distinct `BACKOFFICE_AUTH_SECRET` for the API. Supply `SCHOOLSOFT_SEED_OPERATOR_EMAIL`, `SCHOOLSOFT_SEED_OPERATOR_NAME` and `SCHOOLSOFT_SEED_OPERATOR_PASSWORD` when seeding. After submitting the password, open `.tmp/backoffice-email.txt` in the API checkout for the latest local sign-in code. `BACKOFFICE_EMAIL_PREVIEW_PATH` overrides that file. See the [Backoffice setup](https://github.com/KardanDev/schoolsoft-backoffice#local-setup).
 
 ## API routes
 
@@ -36,7 +36,7 @@ Development serves [Scalar](http://localhost:4000/docs) and the [OpenAPI documen
 | --- | --- |
 | `GET /health/live` and `GET /health/ready` | Health checks. Readiness checks PostgreSQL and Redis. |
 | `/api/auth/*` | Better Auth. The school web app forwards sign-in, sign-out and verification. |
-| `/api/operator-auth/*` | Backoffice sign-in, authenticator verification and sign-out on the configured Backoffice origin. |
+| `/api/operator-auth/*` | Backoffice sign-in, email code delivery and verification, and sign-out on the configured Backoffice origin. |
 | `GET /v1/backoffice/session` | Current System Administrator with a verified Backoffice session. |
 | `GET /v1/workspace` | Sign-in configuration for guests and account details plus organization memberships for signed-in users. |
 | `GET /v1/organizations` | Current account’s organization memberships. |
@@ -63,4 +63,4 @@ For API exception reporting, set `SENTRY_DSN` and run the compiled process with 
 
 The [Google Cloud deployment guide](infra/README.md) covers first-time setup and the [GitHub Actions workflow](.github/workflows/ci-cd.yml). CI checks pull requests. Once enabled on `main`, a release builds the API and migration images, applies migrations in a Cloud Run job, and verifies a candidate revision before moving production traffic.
 
-To enable Backoffice on the dev API, set `DEV_BACKOFFICE_ORIGIN` and create `schoolsoft-dev-backoffice-auth-secret` in Secret Manager. In production, use `BACKOFFICE_ORIGIN` and `schoolsoft-backoffice-auth-secret`. Grant access to the corresponding Cloud Run runtime service account. Keep each signing secret stable for the lifetime of its enrolled authenticator secrets. Deploy the API revision before its matching Backoffice version.
+To enable Backoffice on the dev API, set `DEV_BACKOFFICE_ORIGIN` and `DEV_BACKOFFICE_EMAIL_FROM`. Configure `schoolsoft-dev-backoffice-auth-secret` and `schoolsoft-dev-backoffice-resend-key` in Secret Manager and grant access to the dev Cloud Run runtime. The school portal keeps preview email in dev. Production uses `BACKOFFICE_ORIGIN`, `schoolsoft-backoffice-auth-secret` and the configured production Resend sender. Deploy the API revision before its matching Backoffice version.

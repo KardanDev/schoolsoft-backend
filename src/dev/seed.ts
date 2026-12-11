@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { symmetricEncrypt } from 'better-auth/crypto';
 import { z } from 'zod';
-import { createOperatorAuth } from '../backoffice/operator-auth.js';
 import { readConfig } from '../config.js';
 import { DatabaseService } from '../infrastructure/database.service.js';
-import { RedisService } from '../infrastructure/redis.service.js';
 import { seedCredential } from './seed-credentials.js';
 
 const schema = z.object({
@@ -20,10 +17,6 @@ const schema = z.object({
   SCHOOLSOFT_SEED_OPERATOR_EMAIL: z.email().toLowerCase().optional(),
   SCHOOLSOFT_SEED_OPERATOR_NAME: z.string().trim().min(1).max(100).optional(),
   SCHOOLSOFT_SEED_OPERATOR_PASSWORD: z.string().min(12).max(128).optional(),
-  SCHOOLSOFT_SEED_OPERATOR_TOTP: z
-    .string()
-    .regex(/^(?:[A-Z2-7]{8}){4,10}$/)
-    .optional(),
 });
 
 async function seed() {
@@ -52,39 +45,24 @@ async function seed() {
     SCHOOLSOFT_SEED_OPERATOR_EMAIL: operatorEmail,
     SCHOOLSOFT_SEED_OPERATOR_NAME: operatorName,
     SCHOOLSOFT_SEED_OPERATOR_PASSWORD: operatorPassword,
-    SCHOOLSOFT_SEED_OPERATOR_TOTP: operatorTotp,
   } = result.data;
   if (Boolean(schoolName) !== Boolean(schoolSlug)) {
     throw new Error('Supply both the local school name and slug');
   }
   const database = new DatabaseService(config);
   try {
-    const operatorAuth =
-      operatorEmail &&
-      createOperatorAuth(config, database, new RedisService(config));
-    if (
-      [operatorEmail, operatorName, operatorPassword, operatorTotp].some(
-        Boolean,
-      )
-    ) {
+    if ([operatorEmail, operatorName, operatorPassword].some(Boolean)) {
       if (
         !operatorEmail ||
         !operatorName ||
         !operatorPassword ||
-        !operatorTotp ||
-        !operatorAuth ||
+        !config.BACKOFFICE_ORIGIN ||
         operatorEmail === email
       ) {
         throw new Error(
           'Supply all Backoffice seed values, a distinct operator email, and Backoffice auth configuration',
         );
       }
-      const { secretConfig: key } = await operatorAuth.$context;
-      const secret = await symmetricEncrypt({
-        key,
-        data: `base32:${operatorTotp}`,
-      });
-      const backupCodes = await symmetricEncrypt({ key, data: '[]' });
       await database.$transaction(async (db) => {
         const operator = await seedCredential(db, {
           email: operatorEmail,
@@ -96,22 +74,6 @@ async function seed() {
         await db.user.update({
           where: { id: operator.id },
           data: { twoFactorEnabled: true },
-        });
-        await db.twoFactor.upsert({
-          where: { userId: operator.id },
-          update: {
-            secret,
-            backupCodes,
-            verified: true,
-            failedVerificationCount: 0,
-            lockedUntil: null,
-          },
-          create: {
-            id: randomUUID(),
-            userId: operator.id,
-            secret,
-            backupCodes,
-          },
         });
       });
     }

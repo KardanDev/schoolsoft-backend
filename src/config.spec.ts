@@ -40,6 +40,22 @@ describe('configuration', () => {
     ).toBe('production');
   });
 
+  it('requires an email sender and credential for hosted Backoffice in preview mode', () => {
+    const hosted = {
+      ...env,
+      BACKOFFICE_ORIGIN: 'https://backoffice.example.com',
+      BACKOFFICE_AUTH_SECRET: 'separate-testing-secret-at-least-32-characters',
+    };
+    expect(() => readConfig(hosted)).toThrow('BACKOFFICE_EMAIL_FROM');
+    expect(
+      readConfig({
+        ...hosted,
+        BACKOFFICE_EMAIL_FROM: 'backoffice@example.com',
+        BACKOFFICE_RESEND_API_KEY: 'test-key',
+      }).EMAIL_MODE,
+    ).toBe('preview');
+  });
+
   it('requires a pure web origin and the correct connection schemes', () => {
     expect(() =>
       readConfig({ ...env, WEB_ORIGIN: 'http://localhost:3000/something' }),

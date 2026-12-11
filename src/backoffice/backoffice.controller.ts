@@ -58,7 +58,6 @@ export class BackofficeController {
         systemAdmin: true,
         emailVerified: true,
         twoFactorEnabled: true,
-        twoFactor: { verified: true },
       },
       select: { id: true, name: true, email: true },
     });

@@ -33,8 +33,9 @@ runtime_env="^|^APP_ENV=development|WEB_ORIGIN=$DEV_WEB_ORIGIN|EMAIL_MODE=previe
 runtime_secrets='DATABASE_URL=schoolsoft-dev-database-url:latest,BETTER_AUTH_SECRET=schoolsoft-dev-auth-secret:latest,API_GATEWAY_KEY=schoolsoft-dev-gateway-key:latest'
 if [[ -n "${DEV_BACKOFFICE_ORIGIN:-}" ]]; then
   [[ "$DEV_BACKOFFICE_ORIGIN" == https://schoolsoft-backoffice-dev.vercel.app ]]
-  runtime_env="$runtime_env|BACKOFFICE_ORIGIN=$DEV_BACKOFFICE_ORIGIN"
-  runtime_secrets="$runtime_secrets,BACKOFFICE_AUTH_SECRET=schoolsoft-dev-backoffice-auth-secret:latest"
+  : "${DEV_BACKOFFICE_EMAIL_FROM:?}"
+  runtime_env="$runtime_env|BACKOFFICE_ORIGIN=$DEV_BACKOFFICE_ORIGIN|BACKOFFICE_EMAIL_FROM=$DEV_BACKOFFICE_EMAIL_FROM"
+  runtime_secrets="$runtime_secrets,BACKOFFICE_AUTH_SECRET=schoolsoft-dev-backoffice-auth-secret:latest,BACKOFFICE_RESEND_API_KEY=schoolsoft-dev-backoffice-resend-key:latest"
 fi
 
 require_current_dev() {

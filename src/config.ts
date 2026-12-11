@@ -40,12 +40,36 @@ const schema = z
       .refine((value) => URL.parse(value)?.origin === value)
       .optional(),
     BACKOFFICE_AUTH_SECRET: z.string().min(32).optional(),
+    BACKOFFICE_EMAIL_FROM: z.string().min(1).optional(),
+    BACKOFFICE_RESEND_API_KEY: z.string().min(1).optional(),
+    BACKOFFICE_EMAIL_PREVIEW_PATH: z
+      .string()
+      .min(1)
+      .default('.tmp/backoffice-email.txt'),
     EMAIL_MODE: z.enum(['preview', 'resend']).default('preview'),
     EMAIL_FROM: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((config, context) => {
     if (config.BACKOFFICE_ORIGIN) {
+      const origin = URL.parse(config.BACKOFFICE_ORIGIN);
+      const localPreview =
+        origin?.protocol === 'http:' &&
+        (['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) ||
+          origin.hostname.endsWith('.localhost'));
+      if (
+        (config.BACKOFFICE_EMAIL_FROM && !config.BACKOFFICE_RESEND_API_KEY) ||
+        (config.EMAIL_MODE === 'preview' &&
+          !localPreview &&
+          !config.BACKOFFICE_EMAIL_FROM)
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['BACKOFFICE_EMAIL_FROM'],
+          message:
+            'Hosted Backoffice requires a sender and a Backoffice Resend API key when school email is in preview mode',
+        });
+      }
       if (
         URL.parse(config.BACKOFFICE_ORIGIN)?.hostname ===
           URL.parse(config.WEB_ORIGIN)?.hostname ||
