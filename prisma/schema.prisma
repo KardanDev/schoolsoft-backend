@@ -124,9 +124,23 @@ model Organization {
 model School {
   id           String       @id
   subdomain    String       @unique
+  code         String?      @unique
+  curricula    String[]     @default([])
   organization Organization @relation(fields: [id], references: [id], onDelete: Cascade)
 
   @@map("schools")
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid())
+  actorId   String?
+  schoolId  String
+  action    String
+  outcome   String
+  createdAt DateTime @default(now())
+
+  @@index([schoolId, createdAt])
+  @@map("audit_events")
 }
 
 model Member {
