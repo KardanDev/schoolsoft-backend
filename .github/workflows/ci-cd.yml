@@ -121,6 +121,7 @@ jobs:
       DEV_CLOUD_SQL_CONNECTION: ${{ vars.DEV_CLOUD_SQL_CONNECTION }}
       DEV_WEB_ORIGIN: ${{ vars.DEV_WEB_ORIGIN }}
       DEV_BACKOFFICE_ORIGIN: ${{ vars.DEV_BACKOFFICE_ORIGIN }}
+      DEV_BACKOFFICE_EMAIL_FROM: ${{ vars.DEV_BACKOFFICE_EMAIL_FROM }}
     steps:
       - uses: actions/checkout@v7
       - uses: google-github-actions/auth@v3
