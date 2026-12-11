@@ -46,6 +46,22 @@ export const schoolSummarySchema: SchemaObject = {
   required: ['name', 'subdomain'],
 };
 
+export const schoolProfileSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    subdomain: { type: 'string' },
+    code: { type: 'string', nullable: true },
+    schoolUrl: { type: 'string', format: 'uri' },
+    curricula: {
+      type: 'array',
+      items: { type: 'string', enum: ['south-african', 'cambridge'] },
+    },
+  },
+  required: ['id', 'name', 'subdomain', 'code', 'schoolUrl', 'curricula'],
+};
+
 export const schoolOverviewSchema: SchemaObject = {
   ...overviewSchema,
   properties: {

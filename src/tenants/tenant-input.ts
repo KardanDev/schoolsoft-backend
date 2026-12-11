@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+export const reservedSchoolLabels = new Set([
+  'admin',
+  'api',
+  'backoffice',
+  'www',
+]);
+
 export const tenantSlug = z
   .string()
   .min(3)
