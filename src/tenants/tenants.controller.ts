@@ -27,6 +27,7 @@ import { z } from 'zod';
 import type { SchoolAuth } from '../auth/auth.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
+  notificationDeliverySchema,
   organizationSchema,
   organizationsSchema,
   overviewSchema,
@@ -94,13 +95,7 @@ export class TenantsController {
   @Post(':slug/notifications/test')
   @HttpCode(200)
   @ApiOperation({ summary: 'Send a test email to the signed-in user' })
-  @ApiOkResponse({
-    schema: {
-      type: 'object',
-      properties: { delivery: { type: 'string', enum: ['sent', 'preview'] } },
-      required: ['delivery'],
-    },
-  })
+  @ApiOkResponse({ schema: notificationDeliverySchema })
   @ApiForbiddenResponse({
     description: 'Test email is unavailable to this member',
   })
