@@ -313,6 +313,37 @@ describe('SchoolSoft API', () => {
       where: { subdomain: north },
     });
     expect(school.id).toBe(northOrg.body.id);
+    await http.get(`/v1/schools/${north}`).expect(401);
+    await headers(http.get(`/v1/schools/${north}`), ownerIp).expect(200, {
+      name: 'North school',
+      subdomain: north,
+    });
+    await headers(http.get('/v1/schools/unregistered-school'), ownerIp).expect(
+      404,
+    );
+    await headers(http.get(`/v1/schools/${north}/overview`), ownerIp).expect(
+      401,
+    );
+    const schoolOverview = await headers(
+      http.get(`/v1/schools/${north}/overview`),
+      ownerIp,
+      owner,
+    ).expect(200);
+    expect(schoolOverview.body).toMatchObject({
+      viewer: { id: expect.any(String) },
+      organization: { id: school.id },
+      role: 'owner',
+    });
+    await headers(
+      http.get(`/v1/schools/${south}/overview`),
+      memberIp,
+      member,
+    ).expect(404);
+    await headers(
+      http.post(`/v1/schools/${south}/notifications/test`),
+      memberIp,
+      member,
+    ).expect(404);
 
     await headers(
       http.get(`/v1/organizations/${north}/overview`),
@@ -331,6 +362,11 @@ describe('SchoolSoft API', () => {
         role: 'member',
       },
     });
+    await headers(
+      http.post(`/v1/schools/${north}/notifications/test`),
+      memberIp,
+      member,
+    ).expect(403);
 
     const memberOverview = await headers(
       http.get(`/v1/organizations/${north}/overview`),

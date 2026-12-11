@@ -11,7 +11,11 @@ import { APP_CONFIG, type AppConfig } from '../config.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { DatabaseService } from '../infrastructure/database.service.js';
 import { canSendNotification } from './permissions.js';
-import { createTenantInput, tenantSlug } from './tenant-input.js';
+import {
+  createTenantInput,
+  schoolSubdomain,
+  tenantSlug,
+} from './tenant-input.js';
 
 @Injectable()
 export class TenantsService {
@@ -64,20 +68,54 @@ export class TenantsService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         role: true,
-        organization: { select: { id: true, slug: true, name: true } },
+        organization: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            school: { select: { subdomain: true } },
+          },
+        },
       },
     });
-    return memberships.map(({ organization, role }) => ({
-      ...organization,
-      role,
-    }));
+    return memberships.map(
+      ({ organization: { school, ...organization }, role }) => ({
+        ...organization,
+        ...(school && { schoolSubdomain: school.subdomain }),
+        role,
+      }),
+    );
   }
 
   async overview(userId: string, slug: string) {
     if (!tenantSlug.safeParse(slug).success)
       throw new NotFoundException('Organization not found');
+    return this.overviewFor(userId, { slug });
+  }
+
+  async schoolSummary(subdomain: string) {
+    if (!schoolSubdomain.safeParse(subdomain).success)
+      throw new NotFoundException('School not found');
+    const school = await this.database.school.findUnique({
+      where: { subdomain },
+      select: { subdomain: true, organization: { select: { name: true } } },
+    });
+    if (!school) throw new NotFoundException('School not found');
+    return { name: school.organization.name, subdomain: school.subdomain };
+  }
+
+  async schoolOverview(userId: string, subdomain: string) {
+    if (!schoolSubdomain.safeParse(subdomain).success)
+      throw new NotFoundException('School not found');
+    return this.overviewFor(userId, { school: { subdomain } });
+  }
+
+  private async overviewFor(
+    userId: string,
+    organization: Prisma.OrganizationWhereInput,
+  ) {
     const membership = await this.database.member.findFirst({
-      where: { userId, organization: { slug } },
+      where: { userId, organization },
       select: {
         role: true,
         organization: {
@@ -92,9 +130,9 @@ export class TenantsService {
     });
     if (!membership) throw new NotFoundException('Organization not found');
 
-    const { _count, ...organization } = membership.organization;
+    const { _count, ...organizationDetails } = membership.organization;
     return {
-      organization,
+      organization: organizationDetails,
       role: membership.role,
       memberCount: _count.members,
       canSendNotification: canSendNotification(membership.role),

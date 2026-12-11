@@ -20,7 +20,11 @@ export const organizationsSchema: SchemaObject = {
   type: 'array',
   items: {
     type: 'object',
-    properties: { ...organizationSchema.properties, role: { type: 'string' } },
+    properties: {
+      ...organizationSchema.properties,
+      role: { type: 'string' },
+      schoolSubdomain: { type: 'string' },
+    },
     required: ['id', 'name', 'slug', 'role'],
   },
 };
@@ -34,6 +38,31 @@ export const overviewSchema: SchemaObject = {
     canSendNotification: { type: 'boolean' },
   },
   required: ['organization', 'role', 'memberCount', 'canSendNotification'],
+};
+
+export const schoolSummarySchema: SchemaObject = {
+  type: 'object',
+  properties: { name: { type: 'string' }, subdomain: { type: 'string' } },
+  required: ['name', 'subdomain'],
+};
+
+export const schoolOverviewSchema: SchemaObject = {
+  ...overviewSchema,
+  properties: {
+    ...overviewSchema.properties,
+    viewer: {
+      type: 'object',
+      properties: { id: { type: 'string' }, name: { type: 'string' } },
+      required: ['id', 'name'],
+    },
+  },
+  required: [...(overviewSchema.required ?? []), 'viewer'],
+};
+
+export const notificationDeliverySchema: SchemaObject = {
+  type: 'object',
+  properties: { delivery: { type: 'string', enum: ['sent', 'preview'] } },
+  required: ['delivery'],
 };
 
 export const workspaceSchema: SchemaObject = {

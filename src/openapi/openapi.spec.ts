@@ -33,6 +33,12 @@ describe('SchoolSoft API contract', () => {
     ]);
     expect(paths['/v1/organizations'].post?.requestBody).toBeDefined();
     expect(paths['/v1/organizations/{slug}/overview'].get).toBeDefined();
+    expect(paths['/v1/schools/{subdomain}'].get?.security).toEqual([
+      { gatewayKey: [] },
+    ]);
+    expect(paths['/v1/schools/{subdomain}/overview'].get?.security).toEqual([
+      { gatewayKey: [], sessionCookie: [] },
+    ]);
     expect(
       paths['/v1/organizations/{slug}/notifications/test'].post?.responses[
         '429'
