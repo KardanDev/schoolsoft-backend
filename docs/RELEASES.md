@@ -20,6 +20,10 @@ After a release affecting auth, tenant access or notifications, use an authorize
 - Treat applied migrations as history. If a migration job fails, inspect the execution and the migration state before retrying. Prepare a forward fix for an applied change. Use Prisma recovery commands only after determining which SQL ran and recording the recovery in the issue.
 - Terraform is planned and applied separately from application CI using the protected Google Cloud Storage state bucket. Keep provider lock changes with the Terraform change. Inspect the plan for replacements, deletion or IAM changes before applying. [Infrastructure setup](../infra/README.md)
 
+The school identity migration assigns each existing organization a school with the same ID and an initial subdomain copied from its slug. Membership and role data stay in the existing tables. The transaction installs an insert trigger so an older API revision can keep creating organizations during rollout or traffic rollback. The canonical school subdomain stays stable if the legacy slug is edited.
+
+Existing slugs must be lowercase DNS labels of 1–63 characters. A nonconforming slug aborts the migration and leaves legacy records intact. Check the affected slug before retrying. After a successful migration, traffic can return to the previous API revision with the additive schema in place.
+
 ## Diagnose or roll back
 
 1. Open the failing Actions step. If migrations failed, open the corresponding `schoolsoft-migrate` execution logs. For serving errors, inspect the API revision and Cloud Run logs. Compare the deploy SHA, candidate revision and traffic in the Actions summary. [Cloud Run service](https://console.cloud.google.com/run/detail/southamerica-east1/schoolsoft-api?project=schoolsoft-517011)
