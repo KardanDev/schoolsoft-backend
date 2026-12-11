@@ -309,6 +309,11 @@ describe('SchoolSoft API', () => {
       .send({ name: 'South school', slug: south })
       .expect(201);
 
+    const school = await db.school.findUniqueOrThrow({
+      where: { subdomain: north },
+    });
+    expect(school.id).toBe(northOrg.body.id);
+
     await headers(
       http.get(`/v1/organizations/${north}/overview`),
       memberIp,
