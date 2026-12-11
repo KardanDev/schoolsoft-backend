@@ -14,6 +14,7 @@ const backofficeEmail = `operator-${id}@example.test`;
 const clientEmail = `client-${id}@example.test`;
 const north = `north-${id}`;
 const south = `south-${id}`;
+const registeredSchool = `registered-${id}`;
 const origin = 'http://localhost:3000';
 const operatorOrigin = 'http://admin.localhost:3001';
 const gateway = 'e2e-gateway-value-do-not-use-in-production';
@@ -60,7 +61,7 @@ describe('SchoolSoft API', () => {
   afterAll(async () => {
     if (db) {
       await db.organization.deleteMany({
-        where: { slug: { in: [north, south] } },
+        where: { slug: { in: [north, south, registeredSchool] } },
       });
       await db.user.deleteMany({
         where: {
@@ -192,6 +193,9 @@ describe('SchoolSoft API', () => {
     await prepare(server.get('/v1/backoffice/session'))
       .set('cookie', schoolCookie)
       .expect(401);
+    await prepare(server.get('/v1/backoffice/schools'))
+      .set('cookie', schoolCookie)
+      .expect(401);
     await headers(server.post('/api/auth/sign-in/email'), '192.0.2.132')
       .send({ email: backofficeEmail, password })
       .expect(401);
@@ -206,6 +210,7 @@ describe('SchoolSoft API', () => {
       twoFactorMethods: ['otp'],
     });
     await prepare(browser.get('/v1/backoffice/session')).expect(401);
+    await prepare(browser.post('/v1/backoffice/schools')).send({}).expect(401);
     rejectNextBackofficeEmail = true;
     await prepare(browser.post('/api/operator-auth/two-factor/send-otp'))
       .send({})
@@ -229,6 +234,38 @@ describe('SchoolSoft API', () => {
       name: operator.name,
       email: operator.email,
     });
+    const profile = {
+      name: 'Registered School',
+      slug: registeredSchool,
+      code: id.toUpperCase(),
+      curricula: ['south-african', 'cambridge'],
+    };
+    const registration = await prepare(browser.post('/v1/backoffice/schools'))
+      .send(profile)
+      .expect(201);
+    const schoolId = registration.body.id as string;
+    expect(registration.body).toMatchObject({
+      name: profile.name,
+      schoolUrl: `${origin}/s/${registeredSchool}`,
+      code: profile.code,
+      curricula: ['cambridge', 'south-african'],
+    });
+    await prepare(browser.post('/v1/backoffice/schools'))
+      .send(profile)
+      .expect(201, registration.body);
+    await prepare(browser.post('/v1/backoffice/schools'))
+      .send({ ...profile, name: 'Different name' })
+      .expect(409);
+    const registrations = await prepare(
+      browser.get('/v1/backoffice/schools'),
+    ).expect(200);
+    expect(registrations.body.schools).toContainEqual(registration.body);
+    expect(
+      await db.auditEvent.findMany({
+        where: { schoolId, action: 'school.create' },
+        select: { actorId: true, outcome: true },
+      }),
+    ).toEqual([{ actorId: operator.id, outcome: 'success' }]);
     await headers(browser.get('/v1/workspace'), '192.0.2.132').expect(200, {
       viewer: null,
       allowSignup: false,
