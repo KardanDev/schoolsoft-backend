@@ -122,13 +122,29 @@ model Organization {
 }
 
 model School {
-  id           String       @id
-  subdomain    String       @unique
-  code         String?      @unique
-  curricula    String[]     @default([])
-  organization Organization @relation(fields: [id], references: [id], onDelete: Cascade)
+  id                  String               @id
+  subdomain           String               @unique
+  code                String?              @unique
+  curricula           String[]             @default([])
+  organization        Organization         @relation(fields: [id], references: [id], onDelete: Cascade)
+  principalInvitation PrincipalInvitation?
 
   @@map("schools")
+}
+
+model PrincipalInvitation {
+  schoolId   String    @id
+  email      String
+  tokenHash  String    @unique
+  status     String    @default("pending")
+  delivery   String    @default("pending")
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  school     School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("principal_invitations")
 }
 
 model AuditEvent {

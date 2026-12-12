@@ -46,6 +46,29 @@ export const schoolSummarySchema: SchemaObject = {
   required: ['name', 'subdomain'],
 };
 
+export const principalInvitationSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    email: { type: 'string', format: 'email' },
+    status: { type: 'string', enum: ['pending', 'accepted', 'revoked'] },
+    delivery: {
+      type: 'string',
+      enum: ['pending', 'sent', 'preview', 'failed'],
+    },
+    expiresAt: { type: 'string', format: 'date-time' },
+  },
+  required: ['email', 'status', 'delivery', 'expiresAt'],
+};
+
+export const principalInvitationResultSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    invitation: principalInvitationSchema,
+    previewUrl: { type: 'string', format: 'uri' },
+  },
+  required: ['invitation'],
+};
+
 export const schoolProfileSchema: SchemaObject = {
   type: 'object',
   properties: {
@@ -54,12 +77,21 @@ export const schoolProfileSchema: SchemaObject = {
     subdomain: { type: 'string' },
     code: { type: 'string', nullable: true },
     schoolUrl: { type: 'string', format: 'uri' },
+    principal: { ...principalInvitationSchema, nullable: true },
     curricula: {
       type: 'array',
       items: { type: 'string', enum: ['south-african', 'cambridge'] },
     },
   },
-  required: ['id', 'name', 'subdomain', 'code', 'schoolUrl', 'curricula'],
+  required: [
+    'id',
+    'name',
+    'subdomain',
+    'code',
+    'schoolUrl',
+    'curricula',
+    'principal',
+  ],
 };
 
 export const schoolOverviewSchema: SchemaObject = {

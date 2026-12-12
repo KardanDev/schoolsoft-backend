@@ -38,6 +38,9 @@ const schoolFields = {
   code: true,
   curricula: true,
   organization: { select: { name: true } },
+  principalInvitation: {
+    select: { email: true, status: true, delivery: true, expiresAt: true },
+  },
 } satisfies Prisma.SchoolSelect;
 
 @Injectable()
@@ -53,7 +56,22 @@ export class SchoolRegistryService {
       orderBy: [{ organization: { name: 'asc' } }, { id: 'asc' }],
       select: schoolFields,
     });
-    return { schools: schools.map((school) => this.describe(school)) };
+    const now = new Date();
+    return {
+      schools: schools.map((school) => this.describe(school)),
+      counts: {
+        schools: schools.length,
+        pendingInvitations: schools.filter(
+          ({ principalInvitation }) =>
+            principalInvitation?.status === 'pending' &&
+            principalInvitation.expiresAt > now,
+        ).length,
+        activatedPrincipals: schools.filter(
+          ({ principalInvitation }) =>
+            principalInvitation?.status === 'accepted',
+        ).length,
+      },
+    };
   }
 
   async create(actorId: string, input: unknown) {
@@ -109,11 +127,13 @@ export class SchoolRegistryService {
 
   private describe({
     organization,
+    principalInvitation,
     ...school
   }: Prisma.SchoolGetPayload<{ select: typeof schoolFields }>) {
     return {
       ...school,
       name: organization.name,
+      principal: principalInvitation,
       schoolUrl: canonicalSchoolUrl(this.config.WEB_ORIGIN, school.subdomain),
     };
   }
