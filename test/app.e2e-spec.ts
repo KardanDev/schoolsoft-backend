@@ -243,6 +243,135 @@ describe('SchoolSoft API', () => {
     expect(audit).toEqual([{ actorId: principal.id }]);
   }
 
+  async function verifySchoolDirectory(
+    browser: ReturnType<typeof request.agent>,
+  ) {
+    const prefix = `Registry ${id}`;
+    const slugPrefix = `registry-${id}-`;
+    const fixtures = Array.from({ length: 1_000 }, (_, index) => {
+      const key = String(index).padStart(4, '0');
+      return {
+        id: randomUUID(),
+        name: `${prefix} ${key}${index === 999 ? '%' : ''}`,
+        slug: `${slugPrefix}${key}`,
+        createdAt: new Date(1_700_000_000_000 + index * 1_000),
+      };
+    });
+    await db.organization.createMany({ data: fixtures });
+    try {
+      const code = `CODE-${id.toUpperCase()}`;
+      await db.school.update({
+        where: { id: fixtures[25].id },
+        data: { code },
+      });
+      const now = Date.now();
+      await db.principalInvitation.createMany({
+        data: fixtures.slice(0, 12).map(({ id: schoolId }, index) => ({
+          schoolId,
+          email: `directory-${id}-${index}@example.test`,
+          tokenHash: randomUUID(),
+          status:
+            index === 10 ? 'accepted' : index === 11 ? 'revoked' : 'pending',
+          expiresAt: new Date(
+            now + (index === 9 ? -60_000 : 60_000 + index * 1_000),
+          ),
+        })),
+      });
+
+      const get = (path: string) =>
+        headers(
+          browser.get(`/v1/backoffice/schools${path}`),
+          '192.0.2.130',
+        ).set('origin', operatorOrigin);
+      const started = performance.now();
+      const first = await get('/directory')
+        .query({ q: prefix.toLowerCase() })
+        .expect(200);
+      const firstPageMs = performance.now() - started;
+      expect(first.body).toMatchObject({ total: 1_000, page: 1, pageSize: 20 });
+      expect(
+        first.body.schools.map(({ id: schoolId }: { id: string }) => schoolId),
+      ).toEqual(fixtures.slice(0, 20).map(({ id: schoolId }) => schoolId));
+
+      const lastStarted = performance.now();
+      const last = await get('/directory')
+        .query({ q: prefix, page: 500 })
+        .expect(200);
+      const lastPageMs = performance.now() - lastStarted;
+      expect(last.body).toMatchObject({ total: 1_000, page: 50, pageSize: 20 });
+      expect(last.body.schools[0].id).toBe(fixtures[980].id);
+
+      const reverse = await get('/directory')
+        .query({ q: prefix, sort: 'name-desc', page: 2 })
+        .expect(200);
+      expect(reverse.body.schools[0].id).toBe(fixtures[979].id);
+      const newest = await get('/directory')
+        .query({ q: prefix, sort: 'newest' })
+        .expect(200);
+      expect(newest.body.schools[0].id).toBe(fixtures[999].id);
+      const byCode = await get('/directory')
+        .query({ q: code.toLowerCase() })
+        .expect(200);
+      expect(byCode.body.schools).toMatchObject([
+        { id: fixtures[25].id, code },
+      ]);
+      const bySlug = await get('/directory')
+        .query({ q: fixtures[123].slug })
+        .expect(200);
+      expect(bySlug.body.schools).toMatchObject([{ id: fixtures[123].id }]);
+      const literal = await get('/directory').query({ q: '%' }).expect(200);
+      expect(literal.body.schools).toContainEqual(
+        expect.objectContaining({ id: fixtures[999].id }),
+      );
+      expect(literal.body.total).toBeLessThan(1_000);
+      const expired = await get('/directory')
+        .query({ q: prefix, status: 'expired' })
+        .expect(200);
+      expect(expired.body.schools).toMatchObject([
+        { id: fixtures[9].id, principalStatus: 'expired' },
+      ]);
+      const pending = await get('/directory')
+        .query({ q: prefix, status: 'pending' })
+        .expect(200);
+      expect(pending.body.total).toBe(9);
+      await get('/directory').query({ page: '0', status: 'bogus' }).expect(400);
+      await get('/directory')
+        .query({ q: ['one', 'two'] })
+        .expect(400);
+
+      const detail = await get(`/${fixtures[999].id}`).expect(200);
+      expect(detail.body).toMatchObject({
+        id: fixtures[999].id,
+        name: fixtures[999].name,
+      });
+      await get(`/${randomUUID()}`).expect(404);
+      const overview = await get('/overview').expect(200);
+      expect(overview.body.counts).toMatchObject({
+        schools: await db.school.count(),
+        pendingInvitations: expect.any(Number),
+        activatedPrincipals: expect.any(Number),
+      });
+      expect(overview.body.counts.pendingInvitations).toBeGreaterThanOrEqual(9);
+      expect(overview.body.invitations).toHaveLength(8);
+      expect(
+        overview.body.invitations.map(
+          ({ expiresAt }: { expiresAt: string }) => expiresAt,
+        ),
+      ).toEqual(
+        overview.body.invitations
+          .map(({ expiresAt }: { expiresAt: string }) => expiresAt)
+          .toSorted(),
+      );
+      console.log(
+        `School directory (1,000 seeded): first page ${firstPageMs.toFixed(0)} ms, final page ${lastPageMs.toFixed(0)} ms`,
+      );
+    } finally {
+      await db.organization.deleteMany({
+        where: { slug: { startsWith: slugPrefix } },
+      });
+    }
+  }
+
   it('allows readiness and keeps the API behind the gateway and user session', async () => {
     const http = request(app.getHttpServer());
     await http.get('/health/live').expect(200, { status: 'ok' });
@@ -328,6 +457,11 @@ describe('SchoolSoft API', () => {
     await prepare(server.get('/v1/backoffice/schools'))
       .set('cookie', schoolCookie)
       .expect(401);
+    for (const path of ['directory', 'overview', 'unavailable']) {
+      await prepare(server.get(`/v1/backoffice/schools/${path}`))
+        .set('cookie', schoolCookie)
+        .expect(401);
+    }
     await headers(server.post('/api/auth/sign-in/email'), '192.0.2.132')
       .send({ email: backofficeEmail, password })
       .expect(401);
@@ -399,6 +533,7 @@ describe('SchoolSoft API', () => {
       }),
     ).toEqual([{ actorId: operator.id, outcome: 'success' }]);
     await verifyPrincipalOnboarding(browser, schoolId);
+    await verifySchoolDirectory(browser);
     await headers(browser.get('/v1/workspace'), '192.0.2.132').expect(200, {
       viewer: null,
       allowSignup: false,

@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,6 +19,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiSecurity,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -30,11 +32,16 @@ import { z } from 'zod';
 import { DatabaseService } from '../infrastructure/database.service.js';
 import { PrincipalInvitationsService } from '../onboarding/principal-invitations.service.js';
 import {
+  platformSchoolOverviewSchema,
   principalInvitationResultSchema,
+  schoolCountsSchema,
+  schoolDirectorySchema,
   schoolProfileSchema,
 } from '../openapi/schemas.js';
 import { OPERATOR_AUTH, type OperatorAuth } from './operator-auth.js';
 import {
+  directorySorts,
+  directoryStatuses,
   SchoolRegistryService,
   schoolProfileInput,
 } from './school-registry.service.js';
@@ -84,21 +91,67 @@ export class BackofficeController {
       required: ['schools', 'counts'],
       properties: {
         schools: { type: 'array', items: schoolProfileSchema },
-        counts: {
-          type: 'object',
-          required: ['schools', 'pendingInvitations', 'activatedPrincipals'],
-          properties: {
-            schools: { type: 'integer', minimum: 0 },
-            pendingInvitations: { type: 'integer', minimum: 0 },
-            activatedPrincipals: { type: 'integer', minimum: 0 },
-          },
-        },
+        counts: schoolCountsSchema,
       },
     },
   })
   async listSchools(@Req() request: Request) {
     await this.getOperator(request);
     return this.schools.list();
+  }
+
+  @Get('schools/directory')
+  @AllowAnonymous()
+  @ApiOperation({
+    summary: 'Find registered schools with filters, sorting and pagination',
+  })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    schema: { type: 'string', maxLength: 80 },
+  })
+  @ApiQuery({ name: 'status', required: false, enum: directoryStatuses })
+  @ApiQuery({ name: 'sort', required: false, enum: directorySorts })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 99999, default: 1 },
+  })
+  @ApiOkResponse({ schema: schoolDirectorySchema })
+  @ApiBadRequestResponse({
+    description: 'School directory filters are invalid',
+  })
+  async directory(
+    @Req() request: Request,
+    @Query() query: Record<string, unknown>,
+  ) {
+    await this.getOperator(request);
+    return this.schools.directory(query);
+  }
+
+  @Get('schools/overview')
+  @AllowAnonymous()
+  @ApiOperation({
+    summary:
+      'Get registry totals and the next eight expiring Principal invitations',
+  })
+  @ApiOkResponse({ schema: platformSchoolOverviewSchema })
+  async schoolOverview(@Req() request: Request) {
+    await this.getOperator(request);
+    return this.schools.overview();
+  }
+
+  @Get('schools/:schoolId')
+  @AllowAnonymous()
+  @ApiOperation({ summary: 'Get one registered school by its stable ID' })
+  @ApiOkResponse({ schema: schoolProfileSchema })
+  @ApiNotFoundResponse({ description: 'School does not exist' })
+  async schoolDetail(
+    @Req() request: Request,
+    @Param('schoolId') schoolId: string,
+  ) {
+    await this.getOperator(request);
+    return this.schools.detail(schoolId);
   }
 
   @Post('schools')
