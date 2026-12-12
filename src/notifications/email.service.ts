@@ -15,6 +15,18 @@ export interface EmailTransport {
 
 export const EMAIL_TRANSPORT = Symbol('EMAIL_TRANSPORT');
 
+export function backofficeResendTransport(config: AppConfig) {
+  const { BACKOFFICE_EMAIL_FROM: from, BACKOFFICE_RESEND_API_KEY: apiKey } =
+    config;
+  if (!from || !apiKey) return;
+  return new ResendEmailTransport({
+    ...config,
+    EMAIL_MODE: 'resend',
+    EMAIL_FROM: from,
+    RESEND_API_KEY: apiKey,
+  });
+}
+
 @Injectable()
 export class ResendEmailTransport implements EmailTransport {
   private readonly client?: Resend;
