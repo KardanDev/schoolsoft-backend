@@ -22,6 +22,7 @@ import { DatabaseService } from '../infrastructure/database.service.js';
 import { RedisService } from '../infrastructure/redis.service.js';
 import {
   EMAIL_TRANSPORT,
+  backofficeResendTransport,
   type EmailTransport,
 } from '../notifications/email.service.js';
 import { canonicalSchoolUrl } from '../tenants/school-url.js';
@@ -63,13 +64,20 @@ function isActive(invitation: InvitationSummary) {
 
 @Injectable()
 export class PrincipalInvitationsService {
+  private readonly email: EmailTransport;
+
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-    @Inject(EMAIL_TRANSPORT) private readonly email: EmailTransport,
+    @Inject(EMAIL_TRANSPORT) email: EmailTransport,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(AuditService) private readonly audit: AuditService,
-  ) {}
+  ) {
+    this.email =
+      config.EMAIL_MODE === 'preview'
+        ? (backofficeResendTransport(config) ?? email)
+        : email;
+  }
 
   async issue(
     actorId: string,

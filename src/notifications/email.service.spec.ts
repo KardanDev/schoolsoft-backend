@@ -1,5 +1,8 @@
 import { readConfig } from '../config.js';
-import { ResendEmailTransport } from './email.service.js';
+import {
+  backofficeResendTransport,
+  ResendEmailTransport,
+} from './email.service.js';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('resend', () => ({
@@ -25,9 +28,34 @@ describe('email transport', () => {
   beforeEach(() => send.mockReset());
 
   it('runs in preview without sending a network request', async () => {
-    const transport = new ResendEmailTransport(readConfig(env));
+    const config = readConfig(env);
+    const transport = new ResendEmailTransport(config);
     await expect(transport.send(email)).resolves.toBe('preview');
+    expect(backofficeResendTransport(config)).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends from the configured Backoffice account while school mail is in preview', async () => {
+    const config = readConfig({
+      ...env,
+      BACKOFFICE_EMAIL_FROM: 'backoffice@example.com',
+      BACKOFFICE_RESEND_API_KEY: 'test-backoffice-key',
+    });
+    const schoolTransport = new ResendEmailTransport(config);
+    const backofficeTransport = backofficeResendTransport(config)!;
+    send.mockResolvedValue({ data: { id: 'message-id' }, error: null });
+
+    await expect(schoolTransport.send(email)).resolves.toBe('preview');
+    await expect(backofficeTransport.send(email)).resolves.toBe('sent');
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      {
+        from: 'backoffice@example.com',
+        to: email.to,
+        subject: email.subject,
+        text: email.text,
+      },
+      { idempotencyKey: email.idempotencyKey },
+    );
   });
 
   it('calls Resend with the configured sender and idempotency key', async () => {
