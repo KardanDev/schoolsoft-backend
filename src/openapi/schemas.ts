@@ -94,6 +94,65 @@ export const schoolProfileSchema: SchemaObject = {
   ],
 };
 
+export const schoolCountsSchema: SchemaObject = {
+  type: 'object',
+  required: ['schools', 'pendingInvitations', 'activatedPrincipals'],
+  properties: {
+    schools: { type: 'integer', minimum: 0 },
+    pendingInvitations: { type: 'integer', minimum: 0 },
+    activatedPrincipals: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const schoolDirectorySchema: SchemaObject = {
+  type: 'object',
+  required: ['schools', 'total', 'page', 'pageSize'],
+  properties: {
+    schools: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name', 'subdomain', 'code', 'principalStatus'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          subdomain: { type: 'string' },
+          code: { type: 'string', nullable: true },
+          principalStatus: {
+            type: 'string',
+            nullable: true,
+            enum: ['pending', 'expired', 'accepted', 'revoked', null],
+          },
+        },
+      },
+    },
+    total: { type: 'integer', minimum: 0 },
+    page: { type: 'integer', minimum: 1 },
+    pageSize: { type: 'integer', minimum: 1 },
+  },
+};
+
+export const platformSchoolOverviewSchema: SchemaObject = {
+  type: 'object',
+  required: ['counts', 'invitations'],
+  properties: {
+    counts: schoolCountsSchema,
+    invitations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name', 'email', 'expiresAt'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          expiresAt: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+  },
+};
+
 export const schoolOverviewSchema: SchemaObject = {
   ...overviewSchema,
   properties: {
